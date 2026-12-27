@@ -154,6 +154,12 @@ class FoldersAndColors(Installed):
         self.run_in("Clients", "use", "acme")
         self.assertIn("a switch made in a folder above", self.do("folder", "~/code/Clients/fde", "studio"))
 
+    def test_dry_runs_say_what_would_happen_and_change_nothing(self):
+        before = self.snapshot()
+        self.assertIn("Would make new tabs and terminals in ~/code/Side use Acme", self.do("folder", "acme", "--dry-run"))
+        self.assertIn("Would make Acme cyan", self.do("color", "acme", "cyan", "--dry-run"))
+        self.assertEqual(self.snapshot(), before)
+
     def test_wrong_folder_or_account(self):
         self.assertIn("no folder", self.do("folder", "~/nowhere", "acme", code=1))
         self.assertIn("Yours are: personal, acme, studio", self.do("folder", "nobody", code=1))
@@ -278,6 +284,10 @@ class DoctorAndUpdate(Installed):
         self.assertEqual(self.text("brew-ran").strip(), "upgrade codeHokage1/tap/use-profile")
         with open(self.path(".use-profile/bin/use-profile"), "rb") as f:
             self.assertTrue(f.read().endswith(b"newer"))
+
+    @unittest.skipIf(any(os.path.exists(f"{d}/use-profile") for d in ("/opt/homebrew/bin", "/usr/local/bin")), "this Mac has it from Homebrew")
+    def test_update_without_homebrew_gives_the_download_command(self):
+        self.assertIn("releases/latest/download/use-profile-mac-$(uname -m).tar.gz", self.do("update", code=1))
 
     def test_failed_update_keeps_the_current_version(self):
         shutil.copy(self.path(".use-profile/bin/use-profile"), os.path.join(self.bin, "use-profile"))

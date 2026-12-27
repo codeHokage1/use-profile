@@ -13,6 +13,9 @@ const (
 	version = "0.1.0"
 	formula = "codeHokage1/tap/use-profile"
 	website = "https://github.com/codeHokage1/use-profile"
+
+	// Through the terminal, because macOS blocks unsigned programs that a browser downloaded.
+	download = "curl -fsSL " + website + "/releases/latest/download/use-profile-mac-$(uname -m).tar.gz | tar -xz -C /tmp use-profile && /tmp/use-profile install"
 )
 
 //go:embed AGENTS.md
@@ -157,7 +160,7 @@ func cmdUpdate([]string) {
 	onlyMac()
 	brew, program := brewProgram()
 	if brew == "" {
-		fail(1, "This copy didn't come from Homebrew. Download the newest one from %s/releases, then run: ./use-profile install", website)
+		fail(1, "This copy didn't come from Homebrew. To get the newest one, run:\n  %s", download)
 	}
 	step := func(name string, args ...string) {
 		cmd := exec.Command(name, args...)

@@ -122,7 +122,7 @@ class Install(SetupBase):
         self.assertEqual({k: v["label"] for k, v in self.config()["profiles"].items()}, {"personal": "Personal", "acme-inc": "Acme Inc."})
         self.do("uninstall", "--yes")
         os.remove(self.path(".use-profile/config.json"))
-        self.do("install", "--yes", "--label", "acme=Status", "--skip", "studio")
+        self.assertIn("Status → use-profile status-2", self.do("install", "--yes", "--label", "acme=Status", "--skip", "studio"))
         self.assertEqual(list(self.config()["profiles"]), ["personal", "status-2"])  # `use-profile status` must keep working
         self.assertEqual(self.config()["profiles"]["status-2"]["color"], "blue")
 

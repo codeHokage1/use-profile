@@ -371,7 +371,11 @@ func cmdFolder(cfg *config, args []string) {
 		account = cfg.accountName(account)
 	}
 	if f.dryRun {
-		fmt.Println("This was a dry run. Nothing changed.")
+		if account == "" {
+			fmt.Printf("Would remove the rule for %s. Nothing changed.\n", tilde(path))
+		} else {
+			fmt.Printf("Would make new tabs and terminals in %s use %s. Nothing changed.\n", tilde(path), cfg.profile(account).Label)
+		}
 		return
 	}
 	err := editConfig(func(c *rawConfig) {
@@ -413,6 +417,10 @@ func cmdColor(cfg *config, args []string) {
 	}
 	if f.asJSON {
 		printJSON(map[string]string{"account": name, "color": color})
+		return
+	}
+	if f.dryRun {
+		fmt.Printf("Would make %s %s. Nothing changed.\n", cfg.profile(name).Label, color)
 		return
 	}
 	fmt.Printf("%s is %s now. Open tabs follow within 15 seconds.\n", cfg.profile(name).Label, color)

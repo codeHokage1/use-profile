@@ -235,7 +235,7 @@ func cmdInstall(args []string) {
 		}
 		names := []string{}
 		for _, a := range s.Accounts {
-			names = append(names, a.Label)
+			names = append(names, a.Label+" → use-profile "+a.Name)
 		}
 		accounts := s.Accounts
 		s.will("Save your accounts ("+strings.Join(names, ", ")+") in "+tilde(configPath), func() error { return newConfig(accounts) })

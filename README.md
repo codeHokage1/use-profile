@@ -21,7 +21,11 @@ use-profile install
 
 `install` finds the Claude accounts already on your Mac, lists every change, and asks before it makes them. Accounts you are signed in to stay signed in. Then reload VS Code (Cmd+Shift+P, "Developer: Reload Window") and open a new terminal.
 
-No Homebrew? Download the file for your Mac from the [releases page](https://github.com/codeHokage1/use-profile/releases), unpack it, and run `./use-profile install`.
+No Homebrew? This downloads the newest version and starts the same setup. Run it again to update.
+
+```
+curl -fsSL https://github.com/codeHokage1/use-profile/releases/latest/download/use-profile-mac-$(uname -m).tar.gz | tar -xz -C /tmp use-profile && /tmp/use-profile install
+```
 
 ### Let your AI set it up
 
@@ -65,6 +69,7 @@ use-profile uninstall
 brew uninstall use-profile
 ```
 
+Skip the second line if you didn't use Homebrew.
 This puts your VS Code settings and `.zshrc` back. Your accounts, logins and history stay.
 
 ## Good to know
