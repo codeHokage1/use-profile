@@ -75,9 +75,17 @@ func (cfg *config) accountName(typed string) string {
 		name = slug(typed)
 	}
 	if !cfg.Profiles.has(name) {
-		fail(1, "There is no profile called %q. Yours are: %s.", typed, strings.Join(cfg.Profiles.keys, ", "))
+		hint := ""
+		if !reserved(slug(typed)) {
+			hint = "\nTo create it: use-profile add " + typed
+		}
+		fail(1, "There is no profile called %q. Yours are: %s.%s", typed, strings.Join(cfg.Profiles.keys, ", "), hint)
 	}
 	return name
+}
+
+func anotherColor(than string) string {
+	return colorOrder[(slices.Index(colorOrder, than)+1)%len(colorOrder)]
 }
 
 func colorNames() string { return strings.Join(colorOrder, ", ") }
@@ -102,52 +110,51 @@ func (cfg *config) freeColor() string {
 func cmdAdd(cfg *config, args []string) {
 	onlyMac()
 	f := readSetupFlags("add", args)
+	person := f.person()
 	f.yes = true // naming the account is the go-ahead; it only adds
 	label := strings.Join(f.words, " ")
 	if label == "" {
 		fail(1, "Usage: use-profile add <name> [--color %s] [--separate] [--from <folder>]", strings.Join(colorOrder, "|"))
 	}
-	name := slug(label)
-	if cfg.Profiles.has(name) {
-		fail(1, "You already have a profile called %s.", name)
-	}
-	if reserved(name) {
-		fail(1, "%q is already a use-profile command. Pick another name.", name)
-	}
-	if label == strings.ToLower(label) {
-		label = title(label)
+	name, label, problem := checkName(label, cfg.Profiles.keys)
+	if problem != "" {
+		fail(1, "%s", problem)
 	}
 	color := cfg.freeColor()
 	if f.color != "" {
 		color = checkColor(f.color)
 	}
 
-	dir := filepath.Join(home, ".claude-"+name)
-	known := findAccounts(cfg)
+	used := map[string]string{}
+	for _, other := range cfg.Profiles.keys {
+		used[other] = cfg.profile(other).ConfigDir
+	}
+	dir := claudeFolder(name, findAccounts(cfg), used)
 	if f.from != "" {
 		dir = expand(f.from)
 		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 			fail(1, "There is no folder %s.", f.from)
 		}
-	} else if i := slices.IndexFunc(known, func(a found) bool { return !a.Added && a.Name == name && a.Email != "" }); i >= 0 {
-		dir = expand(known[i].Folder)
 	}
-	for _, other := range cfg.Profiles.keys {
-		if samePath(cfg.profile(other).ConfigDir, dir) {
-			fail(1, "%s already belongs to %s.", tilde(dir), other)
-		}
+	isNew, problem := checkFolder(dir, used)
+	if problem != "" {
+		fail(1, "%s", problem)
 	}
-	inside, _ := os.ReadDir(dir)
-	isNew := len(inside) == 0
-	if holdsHome(dir) || !isNew && !isAccountFolder(dir) {
-		fail(1, "%s holds other things, so it can't be a profile's folder. Pick another name, or point --from at a Claude account folder.", tilde(dir))
+	folder := ""
+	if person {
+		folder = askFolder(paint(color, label), cfg.Folders, func(name string) string {
+			if !cfg.Profiles.has(name) {
+				return name
+			}
+			return cfg.profile(name).Label
+		})
 	}
 
 	s := &setup{}
 	rec := record{}
 	readJSON(recordPath, &rec)
 	links := len(rec.Links)
-	main := cfg.profile(cfg.DefaultProfile).ConfigDir
+	main := cfg.profile(cfg.mainProfile()).ConfigDir
 	pluginIn := dir
 	switch {
 	case !isNew:
@@ -156,7 +163,7 @@ func cmdAdd(cfg *config, args []string) {
 		s.will("Make "+tilde(dir)+", with its own history, skills and settings", func() error { return os.MkdirAll(dir, 0o700) })
 	default:
 		pluginIn = main
-		s.will("Make "+tilde(dir)+". It shares history, skills and settings with "+cfg.profile(cfg.DefaultProfile).Label, func() error {
+		s.will("Make "+tilde(dir)+". It shares history, skills and settings with "+cfg.profile(cfg.mainProfile()).Label, func() error {
 			return share(main, dir)
 		})
 	}
@@ -164,15 +171,21 @@ func cmdAdd(cfg *config, args []string) {
 	if len(rec.Links) != links {
 		s.changes = append(s.changes, change{"Remember what changes", func() error { writeJSON(recordPath, rec); return nil }})
 	}
-	s.will(fmt.Sprintf("Create the profile %s, in %s", label, color), func() error {
+	s.will(fmt.Sprintf("Create the profile %s, in %s", paint(color, label), color), func() error {
 		return editConfig(func(c *rawConfig) {
 			o := ordered[string]{}
 			o.set("label", label)
 			o.set("configDir", tilde(dir))
 			o.set("color", color)
 			c.profiles.set(name, raw(&o))
+			if folder != "" {
+				c.folders = append(c.folders, folderRule{tilde(folder), name})
+			}
 		})
 	})
+	if folder != "" {
+		s.Changes = append(s.Changes, fmt.Sprintf("Use %s by default in %s", label, tilde(folder)))
+	}
 
 	p := &profile{Label: label, ConfigDir: dir}
 	acct := p.claudeState().account()
@@ -188,6 +201,10 @@ func cmdAdd(cfg *config, args []string) {
 		s.Next = append(s.Next, fmt.Sprintf("Claude asks you to sign in there, once. Use the email of the %s account.", label))
 	}
 	s.finish(f, "")
+	if person && !signedIn {
+		loadConfig().offerSignIn(name)
+		s.Next = s.Next[:1]
+	}
 	s.report(f, fmt.Sprintf("Created the profile %s. Next:", label), "")
 }
 
@@ -232,11 +249,13 @@ func cmdRemove(cfg *config, args []string) {
 	s := &setup{Accounts: []found{}}
 	next := cfg.DefaultProfile
 	if next == name {
-		next = cfg.Profiles.keys[slices.IndexFunc(cfg.Profiles.keys, func(n string) bool { return n != name })]
+		if next = cfg.mainProfile(); next == name {
+			next = cfg.Profiles.keys[slices.IndexFunc(cfg.Profiles.keys, func(n string) bool { return n != name })]
+		}
 	}
 	text := "Remove the profile " + p.Label
 	if next != cfg.DefaultProfile {
-		text += ". " + cfg.profile(next).Label + " becomes your main profile"
+		text += ". " + cfg.profile(next).Label + " becomes the default for all other folders"
 	}
 	s.will(text, func() error {
 		choices := readChoices()
@@ -374,18 +393,23 @@ func cmdFolder(cfg *config, args []string) {
 	switch len(f.words) {
 	case 0:
 		if len(cfg.Folders) == 0 {
-			fmt.Printf("No folder rules. Every folder uses %s, unless you switch.\nTo add one: use-profile folder ~/code/acme <profile>\n", cfg.profile(cfg.DefaultProfile).Label)
+			fmt.Printf("No folder has its own default yet. To set one: %s\n", bold("use-profile folder ~/code/acme <profile>"))
 		}
 		for _, r := range cfg.Folders {
-			fmt.Printf("%s\t%s\n", tilde(r.Path), r.Profile)
+			fmt.Printf("%s\t%s\n", tilde(r.Path), cfg.paintName(r.Profile))
 		}
+		fmt.Printf("all other folders\t%s\n", cfg.paintName(cfg.DefaultProfile))
 		return
 	case 1:
 		account = f.words[0]
 	case 2:
+		if f.words[0] == "all" {
+			cfg.setDefault(f, f.words[1])
+			return
+		}
 		path, account = expand(f.words[0]), f.words[1]
 	default:
-		fail(1, "Usage: use-profile folder [<folder>] <profile>|none")
+		fail(1, "Usage: use-profile folder [<folder>|all] <profile>|none")
 	}
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		fail(1, "There is no folder %s.", path)
@@ -426,10 +450,18 @@ func cmdFolder(cfg *config, args []string) {
 		printJSON(map[string]string{"folder": tilde(path), "rule": account, "profile": now})
 		return
 	}
-	fmt.Printf("New tabs and terminals in %s use %s.\n", tilde(path), cfg.profile(now).Label)
+	fmt.Printf("New tabs and terminals in %s use %s.\n", tilde(path), cfg.profile(now).painted())
 	if account != "" && now != account {
 		fmt.Printf("That is because of a switch made in a folder above it, or this terminal's own setting. To clear it, run `use-profile default` there.\n")
 	}
+}
+
+// paintName leaves a name that is no longer a profile as it is.
+func (cfg *config) paintName(name string) string {
+	if !cfg.Profiles.has(name) {
+		return name
+	}
+	return paint(cfg.profile(name).Color, name)
 }
 
 func cmdColor(cfg *config, args []string) {
@@ -452,5 +484,5 @@ func cmdColor(cfg *config, args []string) {
 		fmt.Printf("Would make %s %s. Nothing changed.\n", cfg.profile(name).Label, color)
 		return
 	}
-	fmt.Printf("%s is %s now. Open tabs follow within 15 seconds.\n", cfg.profile(name).Label, color)
+	fmt.Printf("%s is %s now. Open tabs follow within 15 seconds.\n", paint(color, cfg.profile(name).Label), color)
 }

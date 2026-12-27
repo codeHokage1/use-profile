@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	version = "0.1.2"
+	version = "0.1.3"
 	formula = "codeHokage1/tap/use-profile"
 	website = "https://github.com/codeHokage1/use-profile"
 
@@ -93,9 +93,9 @@ func cmdDoctor(args []string) {
 	} else {
 		for _, f := range findings {
 			if f.OK {
-				fmt.Println("✓ " + f.Text)
+				fmt.Println(good + " " + f.Text)
 			} else {
-				fmt.Printf("✗ %s\n    → %s\n", f.Text, f.Fix)
+				fmt.Printf("%s %s\n    → %s\n", wrong, f.Text, bold(f.Fix))
 			}
 		}
 		if problems == 0 {
@@ -115,13 +115,16 @@ func (cfg *config) checkAccounts(ok func(string, ...any), bad func(string, strin
 	}
 	for _, name := range cfg.Profiles.keys {
 		p := cfg.profile(name)
+		if reserved(name) {
+			bad(fmt.Sprintf("use-profile rename %s <new name>", name), "%s has the same name as a use-profile command", p.painted())
+		}
 		email := p.claudeState().account().Email
 		_, signedIn := p.login()
 		switch {
 		case email != "" && signedIn:
-			ok("%s: signed in as %s", p.Label, email)
+			ok("%s: signed in as %s", p.painted(), email)
 		default:
-			bad(fmt.Sprintf("In a Claude tab: /use-profile %s, open a new tab and sign in", name), "%s: not signed in", p.Label)
+			bad(signInLater(name), "%s: not signed in", p.painted())
 		}
 	}
 	for _, r := range cfg.Folders {

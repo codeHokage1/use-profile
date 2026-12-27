@@ -65,8 +65,11 @@ type setup struct {
 	Notes    []string `json:"notes"`
 	Next     []string `json:"next"`
 
-	changes []change
+	changes  []change
+	backedUp []string
 }
+
+const vscodeChange = "Open each Claude tab in VS Code on the right profile"
 
 func (s *setup) will(text string, do func() error) {
 	s.changes = append(s.changes, change{text, do})
@@ -170,13 +173,13 @@ func (s *setup) finish(f setupFlags, question string) {
 		s.Changes = []string{}
 	}
 	if !f.asJSON && len(s.changes) > 0 {
-		fmt.Println("\nChanges:")
+		fmt.Println("\n" + bold("Changes:"))
 		for _, text := range s.Changes {
 			fmt.Println("  • " + text)
 		}
 	}
 	if !f.asJSON && len(s.Notes) > 0 {
-		fmt.Println("\nGood to know:")
+		fmt.Println("\n" + bold("Good to know:"))
 		for _, n := range s.Notes {
 			fmt.Println("  • " + n)
 		}
@@ -185,7 +188,7 @@ func (s *setup) finish(f setupFlags, question string) {
 		return
 	}
 	if !f.yes {
-		if answer := strings.ToLower(ask("\n" + question + " [y/N] ")); answer != "y" && answer != "yes" {
+		if answer := strings.ToLower(ask("\n" + bold(question) + " [y/N] ")); answer != "y" && answer != "yes" {
 			fail(1, "\nNothing changed.")
 		}
 	}
@@ -209,7 +212,7 @@ func (s *setup) report(f setupFlags, done, nothing string) {
 		fmt.Println("\n" + nothing)
 		return
 	}
-	fmt.Println("\n" + done)
+	fmt.Println("\n" + bold(done))
 	for i, n := range s.Next {
 		fmt.Printf("  %d. %s\n", i+1, n)
 	}
@@ -234,18 +237,47 @@ func cmdInstall(args []string) {
 		fmt.Printf("Found %s on this Mac:\n%s\n", plural(len(s.Accounts), "Claude account folder", "Claude account folders"), listAccounts(s.Accounts))
 	}
 
-	dirs := []string{}
+	dirs, more := []string{}, []created{}
 	if cfg == nil {
+		known := s.Accounts
 		s.chooseAccounts(f)
+		rules, main := []folderRule{}, s.Accounts[0]
 		for _, a := range s.Accounts {
 			dirs = append(dirs, expand(a.Folder))
 		}
+		if f.person() {
+			more, rules = askProfiles(s.Accounts, known)
+			for _, c := range more {
+				s.Accounts = append(s.Accounts, c.found)
+				if !c.isNew {
+					dirs = append(dirs, expand(c.Folder))
+					continue
+				}
+				s.will(fmt.Sprintf("Create the profile %s, in %s. It shares history, skills and settings with %s", paint(c.color, c.Label), c.color, main.Label), func() error {
+					return share(expand(main.Folder), expand(c.Folder))
+				})
+			}
+		}
+		others := main.Name
+		if f.person() && len(s.Accounts) > 1 {
+			others = askDefault(s.Accounts)
+		}
 		names := []string{}
 		for _, a := range s.Accounts {
-			names = append(names, a.Label+" → use-profile "+a.Name)
+			name := a.Label
+			if a.Name != strings.ToLower(a.Label) {
+				name += " (type " + a.Name + ")"
+			}
+			names = append(names, name)
 		}
 		accounts := s.Accounts
-		s.will("Save your profiles ("+strings.Join(names, ", ")+") in "+tilde(configPath), func() error { return newConfig(accounts) })
+		s.will("Save your profiles: "+strings.Join(names, ", "), func() error { return newConfig(accounts, others, rules) })
+		for _, r := range rules {
+			s.Changes = append(s.Changes, "Use "+labelOf(accounts, r.Profile)+" by default in "+r.Path)
+		}
+		if len(accounts) > 1 {
+			s.Changes = append(s.Changes, "Use "+labelOf(accounts, others)+" in all other folders")
+		}
 	} else {
 		if len(f.labels)+len(f.skip) > 0 {
 			fail(1, "Your profiles are already set up, so --label and --skip do nothing now. Edit them in %s.", tilde(configPath))
@@ -273,13 +305,27 @@ func cmdInstall(args []string) {
 	s.Next = []string{
 		"In VS Code, press Cmd+Shift+P and run \"Developer: Reload Window\". The profile shows above the message box in every Claude tab.",
 		"Open a new terminal. Type use-profile there to see which profile it uses.",
-		"To switch profile: type /use-profile in a Claude tab, or use-profile <name> in a terminal.",
+		"To switch profile: type " + bold("/use-profile") + " in a Claude tab, or " + bold("use-profile <name>") + " in a terminal.",
 	}
 	done := "Done. Next:"
-	if cfg != nil && !slices.ContainsFunc(s.Changes, func(c string) bool { return strings.HasPrefix(c, "Tell VS Code") }) {
+	if cfg != nil && !slices.ContainsFunc(s.Changes, func(c string) bool { return strings.HasPrefix(c, vscodeChange) }) {
 		s.Next, done = nil, "Done. Open tabs keep running as they are; new tabs and terminals use this version."
 	}
+	if len(more) > 0 {
+		s.Next = append(s.Next, "To change a profile's color: "+bold("use-profile color "+more[0].Name+" "+anotherColor(more[0].color))+". The colors are "+colorNames()+".")
+	}
+	if len(s.Accounts) == 1 && cfg == nil {
+		s.Next = append(s.Next, "To create another profile: "+bold("use-profile add work"))
+	}
+	if len(s.backedUp) > 0 {
+		s.Notes = append(s.Notes, "use-profile keeps a backup of "+strings.Join(s.backedUp, " and ")+" from before it changes them. To undo all of this: "+bold("use-profile uninstall"))
+	}
 	s.finish(f, "Make these changes?")
+	for _, c := range more {
+		if c.isNew {
+			loadConfig().offerSignIn(c.Name)
+		}
+	}
 	s.report(f, done, "Already set up. Nothing to change.")
 }
 
@@ -323,7 +369,11 @@ func (s *setup) chooseAccounts(f setupFlags) {
 	s.Accounts = chosen
 }
 
-func newConfig(accounts []found) error {
+func labelOf(accounts []found, name string) string {
+	return accounts[slices.IndexFunc(accounts, func(a found) bool { return a.Name == name })].Label
+}
+
+func newConfig(accounts []found, others string, rules []folderRule) error {
 	profiles, all := ordered[*ordered[string]]{}, ordered[json.RawMessage]{}
 	for i, a := range accounts {
 		o := &ordered[string]{}
@@ -332,9 +382,9 @@ func newConfig(accounts []found) error {
 		o.set("color", colorOrder[i%len(colorOrder)])
 		profiles.set(a.Name, o)
 	}
-	all.set("defaultProfile", raw(accounts[0].Name))
+	all.set("defaultProfile", raw(others))
 	all.set("profiles", raw(&profiles))
-	all.set("folders", json.RawMessage("[]"))
+	all.set("folders", raw(rules))
 	all.set("tools", json.RawMessage("{}"))
 	all.set("sharedMcpServers", json.RawMessage("{}"))
 	writeJSON(configPath, &all)
@@ -382,7 +432,7 @@ func (s *setup) copyProgram() {
 		s.will("Make "+tilde(settings)+" readable by you only", func() error { return os.Chmod(settings, 0o700) })
 	}
 	if len(stale) > 0 {
-		s.will("Put the program, the Claude plugin and the terminal part in "+tilde(settings), func() error {
+		s.will("Put use-profile's own files in "+tilde(settings), func() error {
 			for _, f := range stale {
 				if err := writeFile(f.path, f.data, f.mode); err != nil {
 					return err
@@ -411,7 +461,7 @@ func (s *setup) linkPlugin(configDirs []string, rec *record) {
 		if !slices.Contains(rec.Links, link) {
 			rec.Links = append(rec.Links, link)
 		}
-		s.will("Add the Claude plugin: "+tilde(link), func() error {
+		s.will("Show the profile's name in Claude and add /use-profile (a small plugin in "+tilde(link)+")", func() error {
 			if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
 				return err
 			}
@@ -443,7 +493,10 @@ func (s *setup) addZsh(rec *record, backup string) {
 		added = "\n" + added
 	}
 	rec.ZshrcAdded, rec.CreatedZshrc = added, missing
-	s.will("Add one line to the end of "+tilde(path)+backupWord(missing), func() error {
+	if !missing {
+		s.backedUp = append(s.backedUp, tilde(path))
+	}
+	s.will("Open each terminal on the right profile (adds one line to "+tilde(path)+")", func() error {
 		return editUserFile(path, backup, func(old string) (string, error) { return old + added, nil })
 	})
 }
@@ -455,13 +508,6 @@ func hasZshLine(zshrc string) bool {
 		}
 	}
 	return false
-}
-
-func backupWord(missing bool) string {
-	if missing {
-		return " (new file)"
-	}
-	return " (a copy is kept first)"
 }
 
 func (s *setup) setVSCode(f setupFlags, rec *record, backup string) {
@@ -495,7 +541,10 @@ func (s *setup) setVSCode(f setupFlags, rec *record, backup string) {
 			fail(1, "\nNothing changed.")
 		}
 	}
-	text := "Tell VS Code to start Claude through use-profile, in " + tilde(path) + backupWord(missing)
+	text := vscodeChange + " (changes one VS Code setting)"
+	if !missing {
+		s.backedUp = append(s.backedUp, "VS Code's settings")
+	}
 	if now != "" {
 		text += ", in place of " + tilde(now)
 	}

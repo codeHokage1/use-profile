@@ -172,6 +172,9 @@ func runWrapped(cfg *config, argv []string) {
 	}
 	program := which(argv[0], os.Getenv("PATH"))
 	if program == "" {
+		if len(argv) == 1 && !strings.Contains(argv[0], "/") && argv[0] != "claude" {
+			cfg.accountName(argv[0]) // a mistyped profile, most likely
+		}
 		fail(127, "use-profile: cannot run %s: not found", argv[0])
 	}
 	start(program, argv)

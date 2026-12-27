@@ -84,7 +84,7 @@ class Install(SetupBase):
     def test_dry_run_changes_nothing(self):
         before = self.snapshot()
         out = self.do("install", "--dry-run")
-        self.assertIn("Tell VS Code to start Claude through use-profile", out)
+        self.assertIn("Open each Claude tab in VS Code on the right profile (changes one VS Code setting)", out)
         self.assertEqual(self.snapshot(), before)
 
     def test_saying_no_changes_nothing(self):
@@ -122,7 +122,7 @@ class Install(SetupBase):
         self.assertEqual({k: v["label"] for k, v in self.config()["profiles"].items()}, {"personal": "Personal", "acme-inc": "Acme Inc."})
         self.do("uninstall", "--yes")
         os.remove(self.path(".use-profile/config.json"))
-        self.assertIn("Status → use-profile status-2", self.do("install", "--yes", "--label", "acme=Status", "--skip", "studio"))
+        self.assertIn("Status (type status-2)", self.do("install", "--yes", "--label", "acme=Status", "--skip", "studio"))
         self.assertEqual(list(self.config()["profiles"]), ["personal", "status-2"])  # `use-profile status` must keep working
         self.assertEqual(self.config()["profiles"]["status-2"]["color"], "blue")
 
@@ -202,7 +202,7 @@ class Undo(SetupBase):
     def test_changes_made_after_install_survive_uninstall(self):
         self.do("install", "--yes")
         self.text(".zshrc", self.text(".zshrc") + "alias g=git\n")
-        self.text(VSCODE, self.text(VSCODE).replace("14", "16"))
+        self.text(VSCODE, self.text(VSCODE).replace('"editor.fontSize": 14', '"editor.fontSize": 16'))
         self.do("uninstall", "--yes")
         self.assertIn("alias g=git", self.text(".zshrc").splitlines())
         self.assertIn('alias ll="ls -l"', self.text(".zshrc").splitlines())
@@ -213,7 +213,7 @@ class Undo(SetupBase):
         os.symlink(self.path(".claude/skills"), self.path(".claude-acme/skills"))
         out = json.loads(self.do("install", "--yes", "--json", "--skip", "studio"))
         self.assertTrue(out["applied"])
-        self.assertEqual(sum("plugin:" in c for c in out["changes"]), 1)
+        self.assertEqual(sum("a small plugin in" in c for c in out["changes"]), 1)
 
     def test_a_cut_short_install_can_be_run_again_and_undone(self):
         os.chmod(self.path("Library/Application Support/Code/User"), 0o555)
@@ -245,6 +245,25 @@ class AfterInstall(SetupBase):
         self.assertIn(f"[{self.path('.claude-acme')}]", out)
         self.assertIn("studio\tStudio", out)
         self.assertTrue(out.strip().endswith("still-here"), out)
+
+    def test_a_terminal_opened_before_setup_gets_one_line_not_the_help(self):
+        before = self.run_in("Side")
+        self.assertEqual((before.returncode, before.stdout), (1, ""))
+        self.assertEqual(before.stderr, "use-profile isn't set up yet. Run: use-profile install\nFor every command: use-profile help\n")
+        self.do("install", "--yes")
+        after = self.run_in("Side")
+        self.assertEqual((after.returncode, after.stdout), (1, ""))
+        self.assertEqual(after.stderr, "This terminal was opened before use-profile was set up. Open a new terminal, then run it again.\nFor every command: use-profile help\n")
+        self.assertIn("Every day", self.run_in("Side", "help").stdout)
+
+    def test_a_name_that_does_not_exist_says_how_to_create_it(self):
+        self.do("install", "--yes")
+        for args in (("use", "other"), ("other",)):
+            r = self.run_in("Side", *args)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn('There is no profile called "other". Yours are: personal, acme', r.stderr)
+            self.assertIn("To create it: use-profile add other", r.stderr)
+        self.assertIn("Acme", self.do("use", "ACME"))
 
     def test_before_install_every_command_says_what_to_run(self):
         self.assertIn("Run: use-profile install", self.do("status", code=1))

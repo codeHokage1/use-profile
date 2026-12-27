@@ -32,7 +32,11 @@ brew install codeHokage1/tap/use-profile
 use-profile install
 ```
 
-`install` finds the Claude accounts already on your Mac, lists every change, and asks before it makes them. Accounts you are signed in to stay signed in. Then reload VS Code (Cmd+Shift+P, "Developer: Reload Window") and open a new terminal.
+Homebrew may ask if you trust this formula, because it isn't in Homebrew's own list. Type `y` to continue.
+
+`install` finds the Claude accounts already on your Mac. It then asks if you want another profile, which folder should use it, and which profile all other folders use. Press Enter to skip any question. It lists every change and asks before it makes them. Accounts you are signed in to stay signed in.
+
+After that it offers to sign in to each new profile in your browser. Then reload VS Code (Cmd+Shift+P, "Developer: Reload Window") and open a new terminal.
 
 No Homebrew? This downloads the newest version and starts the same setup. Run it again to update.
 
@@ -54,7 +58,10 @@ A profile holds one Claude account and, if you want, its own tool logins (e.g. G
 |---|---|---|
 | Create a profile for a Claude account | `use-profile add work` | `/use-profile add work` |
 | Switch to another profile | `use-profile work` (this terminal only) | `/use-profile` (new tabs in this folder) |
+| See your profiles, their accounts and folders | `use-profile list` | `/use-profile list` |
 | Set the default profile for a folder | `use-profile folder ~/code/acme work` | `/use-profile folder work` (the folder you're in) |
+| Set the default profile for all other folders | `use-profile folder all work` | `/use-profile folder all work` |
+| Rename a profile | `use-profile rename work "Acme"` | `/use-profile rename work "Acme"` |
 | Change the color of a profile's name in Claude (VS Code tab or terminal) | `use-profile color work purple` | `/use-profile color work purple` |
 | See connectors and tool logins | `use-profile status` | `/use-profile-status` |
 | Give a profile its own tool login | `use-profile login github` | |
@@ -62,7 +69,9 @@ A profile holds one Claude account and, if you want, its own tool logins (e.g. G
 | Update | `use-profile update` | |
 | Remove a profile (your Claude account stays) | `use-profile remove work` | |
 
-After you create a profile, switch to it, open a new tab and sign in there once.
+`use-profile add` offers to sign in right away. To do it later, run `use-profile work` and then `use-profile login claude` in a terminal, or switch to the profile in a Claude tab, open a new tab and sign in there.
+
+To rename a profile, first close the Claude tabs and terminals that are open on it.
 
 ## Tool logins
 

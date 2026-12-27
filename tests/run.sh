@@ -11,6 +11,7 @@ cd tests || exit 1
 for c in $(sed -n 's/^class \([A-Za-z]*\)(Base).*/\1/p' test_use_profile.py); do group "$c" /usr/bin/python3 -m unittest "test_use_profile.$c"; done
 for c in $(sed -n 's/^class \([A-Za-z]*\)(SetupBase).*/\1/p' test_install.py); do group "$c" /usr/bin/python3 -m unittest "test_install.$c"; done
 for c in $(sed -n 's/^class \([A-Za-z]*\)(Installed).*/\1/p' test_accounts.py); do group "$c" /usr/bin/python3 -m unittest "test_accounts.$c"; done
+for c in $(sed -n 's/^class \([A-Za-z]*\)(Person).*/\1/p' test_questions.py); do group "$c" /usr/bin/python3 -m unittest "test_questions.$c"; done
 for c in $(sed -n 's/^class \([A-Za-z]*\)(Installed).*/\1/p' test_safety.py); do group "$c" /usr/bin/python3 -m unittest "test_safety.$c"; done
 wait $pids
 failed=0

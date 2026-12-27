@@ -88,6 +88,116 @@ class Adding(Installed):
         self.assertIn("<me> &", self.text(".use-profile/config.json"))
 
 
+class Renaming(Installed):
+    KEY = "use-profile|acme/railway/RAILWAY_API_TOKEN"
+
+    def test_everything_follows_the_new_name(self):
+        self.do("folder", "~/code/Clients", "acme")
+        self.do("folder", "all", "acme")
+        self.do("login", "railway", env={"CLAUDE_PROFILE_PIN": "acme"}, stdin="secret-1\n")
+        self.do("use", "acme")
+        claude = {k: v for k, v in self.keychain().items() if k.startswith("Claude")}
+        old = self.config()["profiles"]["acme"]
+        out = self.do("rename", "acme", "Big", "Client")
+        self.assertIn("Acme is now Big Client", out)
+        self.assertNotIn("secret-1", out)
+        c = self.config()
+        self.assertEqual(list(c["profiles"]), ["personal", "big-client", "studio"])  # same place, so the same order everywhere
+        self.assertEqual(c["profiles"]["big-client"], {**old, "label": "Big Client"})
+        self.assertEqual((c["defaultProfile"], c["folders"][0]["profile"], c["tools"]["railway"]["accounts"]), ("big-client", "big-client", ["big-client"]))
+        self.assertEqual({k: v for k, v in self.keychain().items() if k.startswith("Claude")}, claude)
+        self.assertNotIn(self.KEY, self.keychain())
+        env = self.wrapped_env("Side")
+        self.assertEqual((env["CLAUDE_PROFILE"], env["RAILWAY_API_TOKEN"], env["CLAUDE_CONFIG_DIR"]), ("big-client", "secret-1", self.path(".claude-acme")))
+        self.assertIn("no longer one of your profiles", self.do("status", env={"CLAUDE_PROFILE_PIN": "acme"}, code=1))
+
+    def test_only_the_look_of_the_name_and_the_main_profile(self):
+        self.do("rename", "acme", "ACME")
+        self.assertEqual(self.config()["profiles"]["acme"]["label"], "ACME")
+        self.do("rename", "Personal", "Sam")
+        self.assertEqual((self.config()["defaultProfile"], self.account_in("Side")), ("sam", "sam"))
+
+    def test_wrong_names_change_nothing(self):
+        self.do("login", "railway", env={"CLAUDE_PROFILE_PIN": "acme"}, stdin="secret-1\n")
+        self.do("remove", "acme")
+        self.do("add", "acme")
+        self.do("remove", "acme")  # its key stays in the Keychain, for when it comes back
+        before = self.snapshot()
+        for args, says in ((["studio"], "Usage"), (["nobody", "x"], "no profile called"), (["studio", "personal"], "already have"), (["studio", "status"], "already a use-profile command"),
+                           (["studio", "!!!"], "letter or a digit"), (["studio", "acme"], "still has a key")):
+            self.assertIn(says, self.do("rename", *args, code=1))
+        self.assertIn("Nothing changed", self.do("rename", "studio", "x", "--dry-run"))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_key_that_cannot_move_keeps_the_old_name_working(self):
+        self.do("login", "railway", env={"CLAUDE_PROFILE_PIN": "acme"}, stdin="secret-1\n")
+        before = self.config(), self.keychain()
+        real = self.text("fakebin/security")
+        self.text("fakebin/security", real.replace('if a[:1] == ["-i"]:', 'if a[:1] == ["-i"]:\n    sys.exit(1)\nif False:'))
+        self.assertIn("still called Acme", self.do("rename", "acme", "x", code=1))
+        self.assertEqual((self.config(), self.keychain()), before)
+        self.text("fakebin/security", "#!/bin/sh\nexit 51\n")  # a locked Keychain is not the same as no key
+        self.assertIn("still called Acme", self.do("rename", "acme", "x", code=1))
+        self.assertEqual((self.config(), self.keychain()), before)
+
+    def test_the_old_name_can_be_used_again_and_brings_no_old_login(self):
+        self.do("rename", "acme", "Big Client")
+        self.assertIn("Created the profile Acme", self.do("add", "acme"))
+        c = self.config()["profiles"]
+        self.assertEqual((c["big-client"]["configDir"], c["acme"]["configDir"]), ("~/.claude-acme", "~/.claude-acme-2"))
+        self.assertFalse(json.loads(self.do("list", "--json"))[-1]["signedIn"])
+        self.assertIn("--from", self.do("remove", "big-client"))  # its folder has the old name, so bringing it back needs the folder
+
+    def test_a_terminal_still_on_the_old_name_never_touches_the_computers_login(self):
+        self.text("fakebin/railway", "#!/bin/sh\necho REACHED\n")
+        os.chmod(self.path("fakebin/railway"), 0o755)
+        self.do("login", "railway", env={"CLAUDE_PROFILE_PIN": "acme"}, stdin="secret-1\n")
+        self.assertIn("Open a new terminal", self.do("rename", "acme", "x"))
+        out = self.do("shim", "railway", "logout", env={"CLAUDE_PROFILE": "acme"}, code=1)
+        self.assertIn("Open a new terminal", out)
+        self.assertNotIn("REACHED", out)
+
+    def test_a_name_with_a_space_works_in_the_terminal_too(self):
+        self.do("rename", "acme", "Big Client")
+        self.do("profiles", "--has", "Big Client")
+        self.assertIn("big-client", self.do("env", "Big Client"))
+        self.do("profiles", "--has", "Bigger Client", code=1)
+
+    def test_hints_that_would_not_work_are_left_out(self):
+        self.assertNotIn("To create it", self.do("folder", "all", code=1))
+        c = self.config()
+        c["profiles"]["list"] = c["profiles"].pop("studio")
+        self.write(".use-profile/config.json", c)
+        self.assertIn("use-profile rename list", self.do("doctor", code=1))
+
+    def test_an_open_tab_blocks_it(self):
+        fake = os.path.join(self.bin, "claude")
+        shutil.copy(PROGRAM, fake)
+        tab = subprocess.Popen([fake, "login", "railway"], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL, start_new_session=True,
+                               env={"HOME": self.home, "PATH": f"{self.bin}:/usr/bin:/bin", "CLAUDE_PROFILE_PIN": "acme"})
+        try:
+            self.write(f".claude-acme/sessions/{tab.pid}.json", {})
+            self.assertIn("open in 1 Claude tab or terminal", self.do("rename", "acme", "x", code=1))
+            self.do("rename", "acme", "ACME")  # only the look: open tabs can follow
+        finally:
+            tab.kill()
+            tab.communicate()
+
+
+class Listing(Installed):
+    def test_every_profile_with_its_account_and_folders(self):
+        self.write(".claude-studio/.claude.json", {})
+        self.do("folder", "~/code/Clients", "acme")
+        self.do("folder", "~/code/Side", "acme")
+        self.do("rename", "studio", "Big Studio")
+        lines = [line.split() for line in self.do("list").splitlines()]
+        self.assertEqual(lines, [["Personal", "me@personal", "signed", "in", "all", "other", "folders"],
+                                 ["Acme", "me@acme.test", "signed", "in", "~/code/Clients,", "~/code/Side"],
+                                 ["Big", "Studio", "(big-studio)", "-", "not", "signed", "in"]])
+        rows = json.loads(self.do("list", "--json"))
+        self.assertEqual((rows[1]["name"], rows[1]["folders"], rows[0]["allOtherFolders"], rows[2]["signedIn"]), ("acme", ["~/code/Clients", "~/code/Side"], True, False))
+
+
 class Removing(Installed):
     def test_remove_keeps_the_folder_and_login_and_clears_what_pointed_to_it(self):
         self.do("folder", "~/code/Clients", "acme")
@@ -395,6 +505,8 @@ class GitHubWithoutLogin(Installed):
 
 class DoctorAndUpdate(Installed):
     def test_all_fine_then_each_broken_part_names_its_fix(self):
+        shutil.copy(PROGRAM, os.path.join(self.bin, "use-profile"))  # the same version from Homebrew, whatever this Mac has
+        self.brew("exit 0\n")
         self.assertIn("Everything is fine", self.do("doctor"))
         before = self.snapshot()
         self.do("doctor", "--json")
@@ -404,7 +516,8 @@ class DoctorAndUpdate(Installed):
         self.claude_login(".claude-acme", {"accessToken": "", "refreshToken": ""})
         out = self.do("doctor", code=1)
         self.assertIn("3 things to fix", out)
-        self.assertIn("/use-profile acme, open a new tab and sign in", out)
+        self.assertIn("run use-profile acme and then use-profile login claude", out)
+        self.assertIn("type /use-profile acme and open a new tab", out)
         self.do("install", "--yes")
         self.assertIn("1 thing to fix", self.do("doctor", code=1))
         self.text(VSCODE, '{"claudeCode.claudeProcessWrapper": "/opt/other"}')

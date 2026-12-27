@@ -58,7 +58,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'use-profile',
       description: 'Switch the profile for new tabs in this folder',
-      argumentHint: '[<profile>|default|add|folder|color]',
+      argumentHint: '[<profile>|default|list|add|folder|rename|color]',
     })
     await $.command.register({ name: 'use-profile-status', description: "This tab's profile: connectors and tool logins" })
     await $.command.register({ name: 'use-profile-status-all', description: 'Every profile: connectors and tool logins' })
@@ -86,17 +86,20 @@ export const register: Register = on => {
     if (args[0]?.toLowerCase() === 'status') return showStatus($, args.slice(1))
 
     const [verb, ...rest] = args
+    if (verb === 'login' && rest[0]?.toLowerCase() === 'claude') return say('Open a new tab on that profile and sign in there. Or in a terminal, run: use-profile login claude')
     if (verb === 'login' || verb === 'logout') return say(`Keys never go through the chat. In a terminal, run: use-profile ${args.join(' ')}`)
     if (['install', 'uninstall', 'update', 'remove', 'doctor', 'find', 'guide'].includes(verb)) return say(`Run this one in a terminal: use-profile ${args.join(' ')}`)
-    if (verb === 'add' || verb === 'folder' || verb === 'color') {
+    if (['add', 'folder', 'color', 'rename', 'list'].includes(verb)) {
       const r = await run($, [verb, ...rest], cwd)
       await refresh($)
-      return say((r.stdout + r.stderr).trim())
+      const said = (r.stdout + r.stderr).trim()
+      return say(verb === 'list' ? '```\n' + said + '\n```' : said)
     }
 
     let choice = args[0]?.toLowerCase() ?? ''
     if (choice === '') {
       const profiles = parse<Profile[]>(await run($, ['profiles', '--json'])) ?? []
+      if (profiles.length === 1) return say(`${thisTab} It is your only profile. To create another: /use-profile add work`.trim())
       const now = parse<NewTabs>(await run($, ['use', '--json'], cwd))
       const where = now ? `New tabs in ${now.folder}: ${now.label} (${now.why}).` : ''
       if (profiles.length > 3) {
@@ -109,7 +112,8 @@ export const register: Register = on => {
           options: Object.keys(byLabel),
           header: 'Profile',
         })
-        choice = byLabel[picked] ?? picked.trim().toLowerCase()
+        choice = byLabel[picked] ?? picked.trim() // Claude adds "Other", where people type anything
+        if (choice === '') return say('No change.')
       } catch {
         return say('No change.')
       }
@@ -117,7 +121,7 @@ export const register: Register = on => {
 
     const done = await run($, ['use', choice, '--json'], cwd)
     const after = parse<NewTabs>(done)
-    if (!after) return say(((done.stdout ?? '') + (done.stderr ?? '')).trim())
+    if (!after) return say(((done.stdout ?? '') + (done.stderr ?? '')).trim().replace(': use-profile add ', ': /use-profile add '))
     newTabs = after.profile === current?.profile ? null : after
     $.ui.invalidate('ui.render')
     const stays = current ? ` This tab stays on ${current.label}.` : ''

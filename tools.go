@@ -138,6 +138,9 @@ func cmdShim(cfg *config, args []string) {
 	if name == "" {
 		name, _ = cfg.resolve(here(), nil)
 	}
+	if !cfg.Profiles.has(name) { // its logins may still be in this terminal, but no longer who they belong to
+		fail(1, "%s: this terminal still uses %s, which was renamed or removed. Open a new terminal.", cmd, name)
+	}
 	if toolName, t := findTool(&cfg.Tools, cmd); t != nil && !t.usesComputers(name) {
 		if len(rest) > 0 && (rest[0] == "login" || rest[0] == "logout") {
 			fail(1, "%s %s would change the one %s login this computer shares. For profile %s, run: use-profile login %s",
@@ -169,9 +172,13 @@ func cmdShim(cfg *config, args []string) {
 
 // cmdLogin logs a tool in for the current account. A tool nobody has set apart yet gets set apart for this account only.
 func cmdLogin(cfg *config, args []string) {
+	if len(args) == 1 && strings.EqualFold(args[0], "claude") {
+		cfg.loginClaude()
+		return
+	}
 	catalog := toolCatalog()
 	if len(args) == 0 {
-		names := slices.Clone(cfg.Tools.keys)
+		names := append([]string{"claude"}, cfg.Tools.keys...)
 		for _, name := range catalog.keys {
 			if _, have := findTool(&cfg.Tools, catalog.values[name].Login[0]); have == nil {
 				names = append(names, name)
@@ -195,7 +202,7 @@ func cmdLogin(cfg *config, args []string) {
 	}
 	name, _ := cfg.resolve(here(), nil)
 	label := cfg.profile(name).Label
-	joins := t.usesComputers(name) && t.MachineOwner != name && name != cfg.DefaultProfile
+	joins := t.usesComputers(name) && t.MachineOwner != name && name != cfg.mainProfile()
 	if joins {
 		t.Accounts = append(t.Accounts, name)
 		fmt.Printf("%s gets its own %s login. Your other profiles keep the one they use now.\n", label, toolName)
@@ -289,13 +296,17 @@ var toolLabels = map[string]string{"gh": "GitHub", "github": "GitHub", "render":
 // loginOwner says whose login a tool uses under an account. The computer's own login is the main account's.
 func (cfg *config) loginOwner(t *tool, account string) string {
 	if t.usesComputers(account) {
-		return or(t.MachineOwner, cfg.DefaultProfile)
+		return or(t.MachineOwner, cfg.mainProfile())
 	}
 	return account
 }
 
 // cmdNotice is for the terminal part: one line when moving from another account to this one changes tool logins, else nothing.
 func cmdNotice(cfg *config, args []string) {
+	if len(args) == 2 && args[0] == "--says" {
+		cfg.saysTerminal(args[1])
+		return
+	}
 	from := cfg.DefaultProfile
 	if len(args) > 0 && cfg.Profiles.has(args[0]) {
 		from = args[0]
@@ -325,6 +336,24 @@ func cmdNotice(cfg *config, args []string) {
 	}
 	if len(parts) > 0 {
 		fmt.Println("use-profile: " + strings.Join(parts, ". "))
+	}
+}
+
+// saysTerminal answers `use-profile` in a terminal, from what that terminal really runs on.
+func (cfg *config) saysTerminal(after string) {
+	label := os.Getenv("CLAUDE_PROFILE_LABEL")
+	if name := os.Getenv("CLAUDE_PROFILE"); cfg.Profiles.has(name) {
+		label = cfg.profile(name).painted()
+	}
+	switch {
+	case after == "set":
+		fmt.Printf("This terminal uses %s. Other terminals are unchanged.\n", label)
+	case after == "default":
+		fmt.Printf("This terminal follows the folder again: %s.\n", label)
+	case os.Getenv(pinVar) != "":
+		fmt.Printf("This terminal uses %s (set with use-profile).\n", label)
+	default:
+		fmt.Printf("This terminal uses %s (follows the folder).\n", label)
 	}
 }
 
@@ -460,7 +489,7 @@ func statusText(cfg *config, name string) string {
 		signedIn[server] = true
 	}
 
-	head := fmt.Sprintf("%s  (%s, org %s)", p.Label, printable(or(acct.Email, "not logged in")), printable(or(acct.Org, "-")))
+	head := fmt.Sprintf("%s  (%s, org %s)", p.painted(), printable(or(acct.Email, "not logged in")), printable(or(acct.Org, "-")))
 	if !loggedIn {
 		head += "  · Claude login missing: open a session and log in"
 	}

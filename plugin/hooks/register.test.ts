@@ -34,10 +34,10 @@ function fakeScript(on: any, ran: string[][], state: Tabs = { newTabs: 'acme', w
     ran.push(args)
     expect(e.init?.cwd).toBe(CLIENTS)
     if (args[0] === 'status') return ok('Acme  (sam@acme.test, org Acme)\n')
-    if (['add', 'folder', 'color'].includes(args[0])) return ok(`did ${args.join('|')}\n`)
+    if (['add', 'folder', 'color', 'rename', 'list'].includes(args[0])) return ok(`did ${args.join('|')}\n`)
     const want = args[1] ?? ''
     if (![...profiles.map(p => p.name), 'default'].includes(want)) {
-      return { value: { exitCode: 1, stdout: '', stderr: 'Usage: use-profile [personal|acme|studio|default]\n' } }
+      return { value: { exitCode: 1, stdout: '', stderr: `There is no profile called "${want}". Yours are: personal, acme, studio.\nTo create it: use-profile add ${want}\n` } }
     }
     state.newTabs = want === 'default' ? 'acme' : want
     state.why = want === 'default' ? 'default' : 'switched'
@@ -88,10 +88,36 @@ test('more than three profiles asks to type the name instead', async ($, on) => 
   expect(out.text).toContain('Type /use-profile <personal|acme|studio|clients|default>.')
 })
 
-test('a typo changes nothing and says how to use it', async ($, on) => {
+test('a name that does not exist says how to create it', async ($, on) => {
   fakeScript(on, [])
   const out = await $.command.run({ command: 'use-profile', args: 'persnal' } as any)
-  expect(out.text).toBe('Usage: use-profile [personal|acme|studio|default]')
+  expect(out.text).toBe('There is no profile called "persnal". Yours are: personal, acme, studio.\nTo create it: /use-profile add persnal')
+})
+
+test('Other in the picker with a new name says how to create it', async ($, on) => {
+  fakeScript(on, [])
+  answerPicker(on, 'Client X', {})
+  const out = await $.command.run({ command: 'use-profile' } as any)
+  expect(out.text).toContain('To create it: /use-profile add Client X')
+})
+
+test('Other with nothing typed changes nothing', async ($, on) => {
+  const ran: string[][] = []
+  fakeScript(on, ran)
+  answerPicker(on, '  ', {})
+  const out = await $.command.run({ command: 'use-profile' } as any)
+  expect(out.text).toBe('No change.')
+  expect(ran).toEqual([])
+})
+
+test('with one profile there is no picker, only how to create a second', async ($, on) => {
+  const seen: { question?: string } = {}
+  fakeScript(on, [], { newTabs: 'acme', why: 'default' }, [PROFILES[1]])
+  answerPicker(on, 'Acme', seen)
+  await start($, on)
+  const out = await $.command.run({ command: 'use-profile' } as any)
+  expect(seen.question).toBeUndefined()
+  expect(out.text).toBe('This tab: Acme. It is your only profile. To create another: /use-profile add work')
 })
 
 test('status shows the script output, for the person only', async ($, on) => {
@@ -219,4 +245,12 @@ test('add, folder and color run in this folder; keys and removals are sent to a 
   expect(await type('login github')).toBe('Keys never go through the chat. In a terminal, run: use-profile login github')
   expect(await type('remove acme --delete')).toBe('Run this one in a terminal: use-profile remove acme --delete')
   expect(ran.length).toBe(3)
+})
+
+test('signing in to Claude is sent to a new tab or a terminal', async ($, on) => {
+  const ran: string[][] = []
+  fakeScript(on, ran)
+  const out = await $.command.run({ command: 'use-profile', args: 'login claude' } as any)
+  expect(out.text).toBe('Open a new tab on that profile and sign in there. Or in a terminal, run: use-profile login claude')
+  expect(ran).toEqual([])
 })

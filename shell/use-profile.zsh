@@ -14,16 +14,14 @@ _use_profile_apply() {
 use-profile() {
   local bin="${USE_PROFILE_HOME:-$HOME/.use-profile}/bin/use-profile"
   case "$1" in
-    "")
-      if [ -n "$CLAUDE_PROFILE_PIN" ]; then echo "This terminal uses $CLAUDE_PROFILE_LABEL (set with use-profile)."
-      else echo "This terminal uses $CLAUDE_PROFILE_LABEL (follows the folder)."; fi ;;
+    "") "$bin" notice --says now ;;
     default)
       _use_profile_apply default || return 1
-      echo "This terminal follows the folder again: $CLAUDE_PROFILE_LABEL." ;;
+      "$bin" notice --says default ;;
     *)
       if "$bin" profiles --has "$1"; then
         _use_profile_apply "$1" || return 1
-        echo "This terminal uses $CLAUDE_PROFILE_LABEL. Other terminals are unchanged."
+        "$bin" notice --says set
       else "$bin" "$@"; fi ;;
   esac
 }

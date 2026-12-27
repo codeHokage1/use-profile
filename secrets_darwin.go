@@ -21,11 +21,21 @@ const (
 var security = "/usr/bin/security"
 
 func secretGet(account string) string {
+	secret, _ := secretLook(account)
+	return secret
+}
+
+// secretLook tells "there is no such key" (no error) from "the Keychain wouldn't say".
+func secretLook(account string) (string, error) {
 	out, err := exec.Command(security, "find-generic-password", "-s", keychainService, "-a", account, "-w").Output()
-	if err != nil {
-		return ""
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == itemNotFound {
+		return "", nil
 	}
-	return strings.TrimSpace(string(out))
+	if err != nil {
+		return "", fmt.Errorf("could not read a key in %s", secretStore)
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 // secretSet deletes the old key first, because changing one in place makes macOS ask for the Keychain password.

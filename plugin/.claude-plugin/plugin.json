@@ -1,6 +1,6 @@
 {
   "name": "use-profile",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "See which profile each tab uses, and switch the Claude account, connectors and tool logins for new tabs",
   "author": { "name": "codeHokage1", "url": "https://github.com/codeHokage1" },
   "homepage": "https://github.com/codeHokage1/use-profile",

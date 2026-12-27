@@ -159,7 +159,7 @@ class Switching(Base):
     def test_typo_changes_nothing(self):
         r = self.run_in("Clients", "use", "persnal")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("Usage", r.stderr)
+        self.assertIn("There is no profile called", r.stderr)
         self.assertFalse(os.path.exists(os.path.join(self.home, ".use-profile/choices.json")))
 
     def test_terminal_pin_beats_folder_and_saved_choice(self):

@@ -29,14 +29,17 @@ Profiles
   use-profile add <name> [--color <color>] [--separate] [--from <folder>]
                                     create a profile for a Claude account; --separate gives it its own history and settings
   use-profile remove <profile>      remove it; its folder and login stay (--delete: delete them too)
+  use-profile rename <profile> <new name>
   use-profile color <profile> green|blue|purple|cyan
-  use-profile folder [<folder>] <profile>|none
-                                    the default profile for a folder's new tabs and terminals
+  use-profile folder [<folder>|all] <profile>|none
+                                    the default profile for a folder's new tabs and terminals; all: every other folder
 
 Every day
+  use-profile list                  your profiles, their accounts and folders
   use-profile                       the profile this terminal uses
   use-profile <profile>|default     change this terminal, or let it follow the folder again
   use-profile status [all]          connectors and tool logins
+  use-profile login claude          sign this profile in to Claude, in your browser
   use-profile login <tool>          give this profile its own login for a command-line tool
   use-profile logout <tool>         go back to the login this computer already has
 
@@ -50,13 +53,19 @@ func init() {
 	commands = map[string]func(*config, []string){
 		"current": cmdCurrent, "use": cmdUse, "env": cmdEnv, "login": cmdLogin,
 		"status": cmdStatus, "profiles": cmdProfiles, "shim": cmdShim,
-		"add": cmdAdd, "remove": cmdRemove, "folder": cmdFolder, "color": cmdColor, "logout": cmdLogout, "notice": cmdNotice,
+		"add": cmdAdd, "remove": cmdRemove, "folder": cmdFolder, "color": cmdColor, "rename": cmdRename, "list": cmdList, "logout": cmdLogout, "notice": cmdNotice,
 	}
 }
 
+const openedBefore = "This terminal was opened before use-profile was set up. Open a new terminal, then run it again."
+
 func main() {
-	if len(os.Args) < 2 {
-		fail(1, usage)
+	if len(os.Args) < 2 { // in a terminal that is set up, the terminal part answers this
+		problem := "use-profile isn't set up yet. Run: use-profile install"
+		if savedConfig() != nil {
+			problem = openedBefore
+		}
+		fail(1, "%s\nFor every command: use-profile help", problem)
 	}
 	if run, ok := setupCommands[os.Args[1]]; ok {
 		run(os.Args[2:])
@@ -72,7 +81,7 @@ func main() {
 		return
 	}
 	if cfg.Profiles.has(os.Args[1]) || os.Args[1] == "default" {
-		fail(1, "This terminal was opened before use-profile was set up. Open a new terminal, then run it again.")
+		fail(1, openedBefore)
 	}
 	runWrapped(cfg, os.Args[1:])
 }
@@ -109,11 +118,10 @@ func wantedProfile(cfg *config, args []string) string {
 	if len(args) == 0 {
 		return ""
 	}
-	want := strings.ToLower(args[0])
-	if want != "" && want != "default" && !cfg.Profiles.has(want) {
-		fail(1, "Usage: use-profile [%s]", strings.Join(append(slices.Clone(cfg.Profiles.keys), "default"), "|"))
+	if want := strings.ToLower(args[0]); want == "" || want == "default" {
+		return want
 	}
-	return want
+	return cfg.accountName(args[0])
 }
 
 func cmdCurrent(cfg *config, args []string) {
@@ -179,10 +187,12 @@ func cmdUse(cfg *config, args []string) {
 
 func cmdProfiles(cfg *config, args []string) {
 	if len(args) == 2 && args[0] == "--has" { // for the terminal part
-		if !cfg.Profiles.has(strings.ToLower(args[1])) {
-			os.Exit(1)
+		for _, name := range cfg.Profiles.keys {
+			if strings.EqualFold(name, args[1]) || strings.EqualFold(cfg.profile(name).Label, args[1]) && slug(args[1]) == name {
+				return
+			}
 		}
-		return
+		os.Exit(1)
 	}
 	type row struct {
 		Name  string `json:"name"`
