@@ -139,6 +139,9 @@ func cmdAdd(cfg *config, args []string) {
 	}
 	inside, _ := os.ReadDir(dir)
 	isNew := len(inside) == 0
+	if holdsHome(dir) || !isNew && !isAccountFolder(dir) {
+		fail(1, "%s holds other things, so it can't be an account's folder. Pick another name, or point --from at a Claude account folder.", tilde(dir))
+	}
 
 	s := &setup{}
 	rec := record{}
@@ -269,8 +272,11 @@ func cmdRemove(cfg *config, args []string) {
 		if p.isDefaultDir() {
 			fail(1, "%s is Claude's own folder, so use-profile never deletes it. Leave out --delete to only take %s off the list.", tilde(p.ConfigDir), p.Label)
 		}
+		if holdsHome(p.ConfigDir) || !isAccountFolder(p.ConfigDir) || !strings.HasPrefix(tilde(p.ConfigDir), "~/.claude") {
+			fail(1, "%s may hold more than a Claude account, so use-profile won't delete it. Leave out --delete, then delete what you don't need yourself.", tilde(p.ConfigDir))
+		}
 		for _, other := range cfg.Profiles.keys {
-			if o := cfg.profile(other); other != name && leansOn(o.ConfigDir, p.ConfigDir) {
+			if o := cfg.profile(other); other != name && (leansOn(o.ConfigDir, p.ConfigDir) || holds(p.ConfigDir, o.ConfigDir)) {
 				fail(1, "%s keeps its history and settings in %s, so that folder can't be deleted.", o.Label, tilde(p.ConfigDir))
 			}
 		}
@@ -299,6 +305,29 @@ func cmdRemove(cfg *config, args []string) {
 	}
 	s.finish(f, "Delete it? This can't be undone.")
 	s.report(f, "Removed "+p.Label+".", "")
+}
+
+// holds says whether inner is outer itself or somewhere inside it.
+func holds(outer, inner string) bool {
+	outer, inner = pathKey(realpath(outer)), pathKey(realpath(inner))
+	sep := string(filepath.Separator)
+	return outer == inner || strings.HasPrefix(inner, strings.TrimRight(outer, sep)+sep)
+}
+
+func holdsHome(dir string) bool { return holds(dir, home) }
+
+// isAccountFolder: Claude has used it, or it holds nothing but what `add` puts there.
+func isAccountFolder(dir string) bool {
+	if samePath(dir, filepath.Join(home, ".claude")) {
+		return true
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".claude.json")); err == nil {
+		return true
+	}
+	entries, err := os.ReadDir(dir)
+	return err == nil && !slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
+		return !slices.Contains(sharedFolders, e.Name()) && !slices.Contains(sharedFiles, e.Name()) && e.Name() != "tools"
+	})
 }
 
 func shellPath(path string) string {
@@ -332,7 +361,7 @@ func openTabs(p *profile) (n int) {
 	files, _ := filepath.Glob(filepath.Join(p.ConfigDir, "sessions", "*.json"))
 	for _, file := range files {
 		pid := strings.TrimSuffix(filepath.Base(file), ".json")
-		if out, err := exec.Command("ps", "-p", pid, "-o", "comm=").Output(); err == nil && strings.Contains(string(out), "claude") {
+		if out, err := exec.Command("/bin/ps", "-p", pid, "-o", "comm=").Output(); err == nil && strings.Contains(string(out), "claude") {
 			n++
 		}
 	}

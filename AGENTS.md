@@ -8,7 +8,7 @@ You are an AI helping a person set up use-profile on their Mac. It lets them use
 - Never ask for a password, token or API key, and never let one be typed in the chat. The person types those in their own terminal, where the input is hidden.
 - Signing in to Claude, reloading VS Code and opening a new terminal are always done by the person. Say exactly what to do, then wait.
 - Show what will change before you change it, by adding `--dry-run`. `install`, `uninstall` and `remove --delete` ask first, and `--yes` answers for the person. `add`, `folder`, `color` and a plain `remove` act straight away.
-- Never use `remove --delete` or `install --replace-wrapper` unless the person clearly asked for that.
+- Never use `remove --delete`, `uninstall --all` or `install --replace-wrapper` unless the person clearly asked for that.
 - Every error says which command to run next. Follow it. If you are stuck, run `use-profile doctor`.
 
 ## 1. Get the program
@@ -18,10 +18,10 @@ Check with `use-profile version`. If it is missing:
 brew install codeHokage1/tap/use-profile
 ```
 
-Without Homebrew, download it and use `/tmp/use-profile` instead of `use-profile` until step 3 is done:
+Without Homebrew, run `mktemp -d`, put the folder it prints in place of FOLDER, and use `FOLDER/use-profile` instead of `use-profile` until step 3 is done:
 
 ```
-curl -fsSL https://github.com/codeHokage1/use-profile/releases/latest/download/use-profile-mac-$(uname -m).tar.gz | tar -xz -C /tmp use-profile
+curl -fsSL https://github.com/codeHokage1/use-profile/releases/latest/download/use-profile-mac-$(uname -m).tar.gz | tar -xz -C FOLDER
 ```
 
 ## 2. See which accounts are already here

@@ -10,12 +10,12 @@ import (
 )
 
 const (
-	version = "0.1.0"
+	version = "0.1.1"
 	formula = "codeHokage1/tap/use-profile"
 	website = "https://github.com/codeHokage1/use-profile"
 
 	// Through the terminal, because macOS blocks unsigned programs that a browser downloaded.
-	download = "curl -fsSL " + website + "/releases/latest/download/use-profile-mac-$(uname -m).tar.gz | tar -xz -C /tmp use-profile && /tmp/use-profile install"
+	download = "d=$(mktemp -d) && curl -fsSL " + website + "/releases/latest/download/use-profile-mac-$(uname -m).tar.gz | tar -xz -C \"$d\" && \"$d/use-profile\" install"
 )
 
 //go:embed AGENTS.md
@@ -76,7 +76,7 @@ func cmdDoctor(args []string) {
 	if newest := brewVersion(); newest != "" && newest != version {
 		bad("use-profile update", "Homebrew has %s, but tabs and terminals run %s", newest, version)
 	}
-	for _, v := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"} {
+	for _, v := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"} {
 		if os.Getenv(v) != "" {
 			bad("Remove it from your shell's startup file, or use it only where you need it", "%s is set, so Claude may use that key instead of the account", v)
 		}

@@ -1,6 +1,6 @@
 {
   "name": "use-profile",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "See which account each tab uses, and switch the account, connectors and tool logins for new tabs",
   "author": { "name": "codeHokage1", "url": "https://github.com/codeHokage1" },
   "homepage": "https://github.com/codeHokage1/use-profile",

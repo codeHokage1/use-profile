@@ -13,6 +13,16 @@ from test_install import VSCODE, SetupBase
 from test_use_profile import PROGRAM
 
 
+# Like the real one: refuses to log in while GH_TOKEN is set, and writes hosts.yml when it does.
+FAKE_GH = """#!/bin/sh
+if [ "$1 $2" = "auth login" ]; then
+  [ -n "$GH_TOKEN" ] && { echo "GH_TOKEN is being used for authentication" >&2; exit 1; }
+  mkdir -p "$GH_CONFIG_DIR" && printf 'github.com:\\n    user: me\\n' >"$GH_CONFIG_DIR/hosts.yml"
+fi
+echo "ran $* token=${GH_TOKEN:-none}"
+"""
+
+
 class Installed(SetupBase):
     def setUp(self):
         super().setUp()
@@ -249,6 +259,140 @@ class OwnToolLogins(Installed):
         self.assertEqual(self.config()["tools"], {})
 
 
+class ComputersOwnKeys(Installed):
+    """Login variables someone exports themselves, e.g. in .zshrc: the main account keeps them, an account with its own login never sees them."""
+    PIN = {"CLAUDE_PROFILE_PIN": "acme"}
+    MINE = {"GH_TOKEN": "mine-gh", "GITHUB_TOKEN": "mine-gh2", "RAILWAY_API_TOKEN": "mine-railway", "RAILWAY_TOKEN": "mine-project"}
+
+    def setUp(self):
+        super().setUp()
+        with open(os.path.join(self.bin, "gh"), "w") as f:
+            f.write(FAKE_GH)
+        os.chmod(os.path.join(self.bin, "gh"), 0o755)
+        self.do("login", "github", env=self.PIN)
+        self.do("login", "railway", env=self.PIN, stdin="acme-key\n")
+
+    def mine(self, env):
+        return {k: env[k] for k in self.MINE if k in env}
+
+    def test_a_tab_never_gets_another_accounts_token(self):
+        self.assertEqual(self.mine(self.wrapped_env("Side", env={**self.MINE, **self.PIN})), {"RAILWAY_API_TOKEN": "acme-key"})
+
+    def test_accounts_on_the_computers_login_keep_its_keys(self):
+        self.assertEqual(self.mine(self.wrapped_env("Side", env=self.MINE)), self.MINE)
+        self.assertEqual(self.mine(self.wrapped_env("Side", env={**self.MINE, "CLAUDE_PROFILE_PIN": "studio"})), self.MINE)
+
+    def test_a_tool_written_by_hand_is_covered_too(self):
+        config = self.config()
+        config["tools"] = {"gh": {"kind": "folder", "env": "GH_CONFIG_DIR", "machineOwner": "personal"}}
+        self.write(".use-profile/config.json", config)
+        self.assertEqual(self.wrapped_env("Side", env={**self.MINE, **self.PIN})["GH_TOKEN"], "use-profile:no-login:acme")
+        self.assertEqual(self.wrapped_env("Side", env=self.MINE)["GH_TOKEN"], "mine-gh")
+
+    def test_wranglers_older_names_are_hidden_too(self):
+        old = {"CF_API_KEY": "mine", "CF_EMAIL": "mine", "CF_API_TOKEN": "mine", "CLOUDFLARE_API_KEY": "mine", "CLOUDFLARE_EMAIL": "mine"}
+        self.do("login", "cloudflare", env=self.PIN, stdin="acme-token\nacme-id\n")
+        self.assertFalse(set(old) & set(self.wrapped_env("Side", env={**old, **self.PIN})))
+        self.assertEqual(set(old) - set(self.wrapped_env("Side", env=old)), set())
+
+    def test_a_terminal_swaps_the_keys_and_brings_them_back(self):
+        self.do("folder", "~/code/Clients", "acme")
+        exports = "".join(f"export {k}='{v}'\n" for k, v in self.MINE.items())
+        self.text(".zshrc", exports + self.text(".zshrc"))
+        show = 'print -r -- "$1: ${GH_TOKEN-none} ${GITHUB_TOKEN-none} ${RAILWAY_API_TOKEN-none} ${RAILWAY_TOKEN-none}"'
+        script = "; ".join(["setopt allexport", f"show() {{ {show} }}", "show main", "cd ../Clients", "show work", "cd fde", "cd ../../Side", "show back",
+                            "use-profile acme >/dev/null", "show pinned", "zsh -ic 'print -r -- \"nested: ${GH_TOKEN-none} ${RAILWAY_API_TOKEN-none}\"'",
+                            "/usr/bin/env | grep -c mine- | sed 's/^/visible to programs: /'", "use-profile default >/dev/null", "show unpinned"])
+        r = subprocess.run(["/bin/zsh", "-ic", script], cwd=self.path("code/Side"), capture_output=True, text=True, start_new_session=True,
+                           env={"HOME": self.home, "PATH": f"{self.bin}:/usr/bin:/bin", "TERM": "xterm"})
+        mine, work = "mine-gh mine-gh2 mine-railway mine-project", "none none acme-key none"
+        self.assertEqual(r.stdout.splitlines(), [f"main: {mine}", f"work: {work}", f"back: {mine}", f"pinned: {work}",
+                                                 "nested: none acme-key", "visible to programs: 0", f"unpinned: {mine}"], r.stderr)
+
+    def test_an_accounts_key_never_reaches_the_main_account(self):
+        work = self.wrapped_env("Side", env=self.PIN)  # e.g. VS Code opened from a terminal on Acme
+        del work["CLAUDE_PROFILE_PIN"]
+        self.assertEqual(work["RAILWAY_API_TOKEN"], "acme-key")
+        self.assertNotIn("RAILWAY_API_TOKEN", self.wrapped_env("Side", env=work))
+        self.do("login", "railway", env=self.PIN, stdin="acme-key-2\n")
+        self.assertNotIn("RAILWAY_API_TOKEN", self.wrapped_env("Side", env=work))  # still the old key
+        self.do("logout", "railway", env=self.PIN)
+        self.do("login", "railway", env={"CLAUDE_PROFILE_PIN": "studio"}, stdin="studio-key\n")
+        self.assertNotIn("RAILWAY_API_TOKEN", self.wrapped_env("Side", env=work))
+        self.assertEqual(self.wrapped_env("Side", env={**work, "RAILWAY_API_TOKEN": "mine"})["RAILWAY_API_TOKEN"], "mine")
+
+    def test_a_terminal_opened_before_the_update_does_not_leak(self):
+        old = {"CLAUDE_PROFILE": "acme", "RAILWAY_API_TOKEN": "acme-key"}  # 0.1.0 left no note of what it had set
+        self.assertNotIn("RAILWAY_API_TOKEN", self.wrapped_env("Side", env=old))
+
+
+class GitHubWithoutLogin(Installed):
+    """gh falls back to one Keychain entry that every GH_CONFIG_DIR shares, so an account without its own login must be stopped."""
+    PIN = {"CLAUDE_PROFILE_PIN": "acme"}
+    HOSTS = ".claude-acme/tools/gh/hosts.yml"
+
+    def setUp(self):
+        super().setUp()
+        with open(os.path.join(self.bin, "gh"), "w") as f:
+            f.write(FAKE_GH)
+        os.chmod(os.path.join(self.bin, "gh"), 0o755)
+        config = self.config()
+        config["tools"] = {"gh": {"kind": "folder", "env": "GH_CONFIG_DIR", "machineOwner": "personal", "login": ["gh", "auth", "login"],
+                                  "check": ["gh", "auth", "status"]}}
+        self.write(".use-profile/config.json", config)
+
+    def gh(self, words, env=None):
+        r = self.run_in("Side", "/bin/sh", "-c", "gh " + words, env=env or self.PIN)
+        return r.returncode, r.stdout + r.stderr
+
+    def test_it_is_stopped_and_the_main_account_is_not(self):
+        code, out = self.gh("pr list")
+        self.assertEqual(code, 1)
+        self.assertIn("gh: no login for profile acme. Run: use-profile login gh", out)
+        self.assertIn("no login → use-profile login gh", self.do("status", env=self.PIN))
+        self.assertIn("ran pr list token=none", self.gh("pr list", env={"CLAUDE_PROFILE_PIN": "personal"})[1])
+        # a program that skips our blocker, as git does, gets a token that opens nothing
+        r = self.run_in("Side", "/bin/sh", "-c", os.path.join(self.bin, "gh") + " auth token", env=self.PIN)
+        self.assertIn("token=use-profile:no-login:acme", r.stdout)
+
+    def test_logging_in_either_way_opens_it(self):
+        for login in (lambda: self.do("login", "gh", env=self.PIN), lambda: self.gh("auth login")):
+            login()
+            self.assertIn("ran pr list token=none", self.gh("pr list")[1])
+            self.assertNotIn("GH_TOKEN", self.wrapped_env("Side", env=self.PIN))
+            os.remove(self.path(self.HOSTS))
+            self.assertEqual(self.gh("pr list")[0], 1)
+
+    def test_a_terminal_that_is_open_works_right_after_the_login(self):
+        code, out = self.gh("auth login; gh pr list")
+        self.assertEqual(code, 0, out)
+        self.assertIn("ran pr list token=none", out)
+
+    def test_what_counts_as_a_login(self):
+        for hosts, blocked in (("{}\n", True), ("github.com:\n    git_protocol: https\n", True),
+                               ("github.com:\n    users:\n        me:\n    user: me\n", False), ("github.com:\n    oauth_token: x\n", False),
+                               ("acme.ghe.com:\n    user: me\n", False)):
+            self.text(self.HOSTS, hosts)
+            self.assertEqual(self.gh("pr list")[0], int(blocked), hosts)
+
+    def test_a_company_server_login_works_and_github_com_still_cannot_borrow(self):
+        self.text(self.HOSTS, "git.acme.test:\n    user: me\n")
+        code, out = self.gh("pr list")
+        self.assertEqual(code, 0, out)
+        self.assertIn("token=use-profile:no-login:acme", out)  # gh reads GH_TOKEN for github.com only
+        self.assertNotIn("no login →", self.do("status", env=self.PIN))
+
+    def test_a_token_given_on_purpose_still_works_and_the_stop_never_follows_to_the_main_account(self):
+        self.assertIn("ran pr list token=given", self.gh("--version >/dev/null 2>&1; GH_TOKEN=given gh pr list")[1])
+        work = self.wrapped_env("Side", env=self.PIN)
+        del work["CLAUDE_PROFILE_PIN"]
+        self.assertNotIn("GH_TOKEN", self.wrapped_env("Side", env=work))
+        script = "use-profile acme >/dev/null; print -r -- \"work: $GH_TOKEN\"; cd ../Clients; use-profile default >/dev/null; print -r -- \"main: ${GH_TOKEN-none}\""
+        r = subprocess.run(["/bin/zsh", "-ic", script], cwd=self.path("code/Side"), capture_output=True, text=True, start_new_session=True,
+                           env={"HOME": self.home, "PATH": f"{self.bin}:/usr/bin:/bin", "TERM": "xterm"})
+        self.assertEqual(r.stdout.splitlines(), ["work: use-profile:no-login:acme", "main: none"], r.stderr)
+
+
 class DoctorAndUpdate(Installed):
     def test_all_fine_then_each_broken_part_names_its_fix(self):
         self.assertIn("Everything is fine", self.do("doctor"))
@@ -266,6 +410,13 @@ class DoctorAndUpdate(Installed):
         self.text(VSCODE, '{"claudeCode.claudeProcessWrapper": "/opt/other"}')
         self.assertIn("use-profile install --replace-wrapper", self.do("doctor", code=1))
         self.assertIn("ANTHROPIC_API_KEY is set", self.do("doctor", env={"ANTHROPIC_API_KEY": "x"}, code=1))
+
+    def test_a_claude_key_is_left_alone_but_doctor_warns(self):
+        for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"):
+            self.assertEqual(self.wrapped_env("Side", env={key: "mine", "CLAUDE_PROFILE_PIN": "acme"})[key], "mine")
+            out = self.do("doctor", env={key: "mine"}, code=1)
+            self.assertIn(f"{key} is set, so Claude may use that key instead of the account", out)
+            self.assertNotIn("mine", out)
 
     def test_doctor_before_install(self):
         shutil.rmtree(self.path(".use-profile"))

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // noLogin fills a key tool's variable when the profile has no key, so the tool fails instead of using another login.
@@ -26,6 +27,7 @@ type tool struct {
 	Env          stringList `json:"env"`
 	Accounts     []string   `json:"accounts,omitempty"`     // only these have their own login; the others use the computer's
 	MachineOwner string     `json:"machineOwner,omitempty"` // or: every account has its own, and this one uses the computer's
+	Overrides    stringList `json:"overrides,omitempty"`    // other variables the tool takes a login from, hidden from accounts with their own
 	Command      string     `json:"command,omitempty"`
 	Login        []string   `json:"login,omitempty"`
 	Check        []string   `json:"check,omitempty"`
@@ -45,6 +47,65 @@ func toolCatalog() ordered[*tool] {
 	c.set("railway", &tool{Kind: "key", Env: stringList{"RAILWAY_API_TOKEN"}, Command: "railway", Login: []string{"railway", "login"}, Check: []string{"railway", "whoami"}})
 	c.set("cloudflare", &tool{Kind: "key", Env: stringList{"CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"}, Command: "wrangler", Login: []string{"wrangler", "login"}, Check: []string{"wrangler", "whoami"}})
 	return c
+}
+
+// loginOverrides are the other variables each known tool takes a login from. They would win over an account's own login.
+var loginOverrides = map[string]stringList{
+	"github":     {"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"},
+	"render":     {"RENDER_API_KEY"},
+	"gcloud":     {"CLOUDSDK_AUTH_ACCESS_TOKEN", "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE", "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE"},
+	"railway":    {"RAILWAY_TOKEN"},
+	"cloudflare": {"CLOUDFLARE_API_KEY", "CLOUDFLARE_EMAIL", "CF_API_KEY", "CF_EMAIL", "CF_API_TOKEN"},
+}
+
+// knownAs looks a tool up in the catalog by its name or command too, so one written by hand is covered.
+func knownAs(name string, t *tool) string {
+	catalog := toolCatalog()
+	for _, key := range []string{name, t.Command, strings.Join(t.Login[:min(1, len(t.Login))], "")} {
+		if known, found := findTool(&catalog, key); found != nil {
+			return known
+		}
+	}
+	return ""
+}
+
+func overridesOf(name string, t *tool) stringList {
+	if t.Overrides != nil {
+		return t.Overrides
+	}
+	return loginOverrides[knownAs(name, t)]
+}
+
+// blockedCommand is the command that must not run for an account without its own login, or "".
+// gh is one although its login is a folder: without one there, it takes a Keychain entry that all its folders share.
+func blockedCommand(name string, t *tool) string {
+	if t.Kind == "folder" && knownAs(name, t) == "github" {
+		return "gh"
+	}
+	if t.Kind == "key" {
+		return t.Command
+	}
+	return ""
+}
+
+// githubLogins says which logins gh keeps in this folder: one for github.com or a ghe.com company, one for a company's own server.
+// A file that can't be read counts as none, so gh is stopped.
+func githubLogins(dir string) (cloud, server bool) {
+	data, _ := os.ReadFile(filepath.Join(dir, "hosts.yml"))
+	host := ""
+	for line := range strings.Lines(string(data)) {
+		key, value, _ := strings.Cut(strings.TrimSpace(line), ":")
+		if line[0] != ' ' && line[0] != '\t' {
+			host = strings.Trim(key, `"'`)
+		} else if (key == "user" || key == "oauth_token") && strings.Trim(value, ` "'`) != "" {
+			if host == "github.com" || strings.HasSuffix(host, ".ghe.com") {
+				cloud = true
+			} else {
+				server = true
+			}
+		}
+	}
+	return cloud, server
 }
 
 // stringList accepts "X" or ["X", "Y"].
@@ -82,7 +143,18 @@ func cmdShim(cfg *config, args []string) {
 			fail(1, "%s %s would change the one %s login this computer shares. For profile %s, run: use-profile login %s",
 				cmd, rest[0], cmd, name, toolName)
 		}
-		for _, v := range t.Env {
+		server := false
+		if knownAs(toolName, t) == "github" && strings.HasPrefix(os.Getenv("GH_TOKEN"), noLogin) {
+			var cloud bool
+			cloud, server = githubLogins(filepath.Join(cfg.profile(name).ConfigDir, "tools", toolName))
+			if cloud || len(rest) > 1 && rest[0] == "auth" && rest[1] == "login" {
+				os.Unsetenv("GH_TOKEN") // logging in now, or since this terminal opened
+			}
+		}
+		for _, v := range append(slices.Clone(t.Env), overridesOf(toolName, t)...) {
+			if v == "GH_TOKEN" && server {
+				continue // gh may run for the company's server: this token only stops github.com
+			}
 			if strings.HasPrefix(os.Getenv(v), noLogin) {
 				fail(1, "%s: no login for profile %s. Run: use-profile login %s", cmd, name, toolName)
 			}
@@ -151,6 +223,9 @@ func cmdLogin(cfg *config, args []string) {
 			fmt.Printf("%s uses this computer's own %s login.\n", label, toolName)
 		}
 		applyEnv(cfg.profileEnv(name))
+		if strings.HasPrefix(os.Getenv("GH_TOKEN"), noLogin) {
+			os.Unsetenv("GH_TOKEN") // gh refuses to log in while it is set
+		}
 		fmt.Printf("Logging %s in for %s...\n", toolName, label)
 		cmd := exec.Command(real, t.Login[1:]...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -315,13 +390,26 @@ func readLine(r io.Reader) string {
 	return strings.TrimSpace(string(line))
 }
 
+// printable drops control codes: names from a project's files, or a tool's answer, must not steer the terminal.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return -1
+	}, s)
+}
+
 // checkTool runs the tool's own "who am I" command with the profile's env.
 func checkTool(env map[string]string, toolName string, t *tool) string {
-	if t.Kind == "key" {
-		for _, v := range t.Env {
-			if strings.HasPrefix(env[v], noLogin) {
-				return "no login → use-profile login " + toolName
+	for _, v := range append(slices.Clone(t.Env), overridesOf(toolName, t)...) {
+		if v == "GH_TOKEN" && strings.HasPrefix(env[v], noLogin) {
+			if _, server := githubLogins(env["GH_CONFIG_DIR"]); server {
+				continue
 			}
+		}
+		if strings.HasPrefix(env[v], noLogin) {
+			return "no login → use-profile login " + toolName
 		}
 	}
 	if len(t.Check) == 0 {
@@ -354,7 +442,7 @@ func checkTool(env map[string]string, toolName string, t *tool) string {
 			best = line
 		}
 	}
-	said := []rune(or(best, first))
+	said := []rune(printable(or(best, first)))
 	said = said[:min(len(said), 90)]
 	if err != nil {
 		return "not logged in: " + string(said)
@@ -372,12 +460,12 @@ func statusText(cfg *config, name string) string {
 		signedIn[server] = true
 	}
 
-	head := fmt.Sprintf("%s  (%s, org %s)", p.Label, or(acct.Email, "not logged in"), or(acct.Org, "-"))
+	head := fmt.Sprintf("%s  (%s, org %s)", p.Label, printable(or(acct.Email, "not logged in")), printable(or(acct.Org, "-")))
 	if !loggedIn {
 		head += "  · Claude login missing: open a session and log in"
 	}
 	seen := strings.ReplaceAll(strings.Join(state.ClaudeAiSeen, ", "), "claude.ai ", "")
-	out := []string{head, "  claude.ai connectors (last seen; live list: /mcp)", "    " + or(seen, "none yet"), "  Claude connectors"}
+	out := []string{head, "  claude.ai connectors (last seen; live list: /mcp)", "    " + printable(or(seen, "none yet")), "  Claude connectors"}
 
 	var project claudeState
 	readJSON(filepath.Join(here(), ".mcp.json"), &project)
@@ -405,7 +493,7 @@ func statusText(cfg *config, name string) string {
 		case conf.Type == "http" || conf.Type == "sse":
 			says = "not signed in → /mcp"
 		}
-		out = append(out, fmt.Sprintf("    %-12s%s", server, says))
+		out = append(out, fmt.Sprintf("    %-12s%s", printable(server), says))
 	}
 
 	out = append(out, "  Command-line tools")
@@ -418,9 +506,11 @@ func statusText(cfg *config, name string) string {
 		env[k] = v
 	}
 	for _, c := range cfg.profileEnv(name) {
-		if c.unset {
+		switch {
+		case c.keep:
+		case c.unset:
 			delete(env, c.name)
-		} else {
+		default:
 			env[c.name] = c.value
 		}
 	}

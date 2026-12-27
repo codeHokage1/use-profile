@@ -10,6 +10,8 @@ import tempfile
 import unittest
 
 PROGRAM = os.path.abspath(os.environ.get("TEST_PROGRAM") or os.path.join(os.path.dirname(__file__), "..", "dist", "use-profile"))
+if "main.security=security" not in subprocess.run(["go", "version", "-m", PROGRAM], capture_output=True, text=True).stdout:
+    sys.exit(f"{PROGRAM} would use the real Keychain. Build it as tests/run.sh does.")
 
 FAKE_SECURITY = "#!" + sys.executable + r""" -IS
 import json, os, sys
@@ -245,6 +247,12 @@ class Connectors(Base):
         out = self.run_in("Clients", "status").stdout
         heads = [out.index(h) for h in ("claude.ai connectors", "Claude connectors", "Command-line tools")]
         self.assertEqual(heads, sorted(heads), out)
+
+    def test_status_never_passes_a_projects_control_codes_to_the_terminal(self):
+        self.write("code/Side/.mcp.json", {"mcpServers": {"bad\x1b]0;owned\x07\nPersonal \u202e\u009bname": {"command": "x"}}})
+        out = self.run_in("Side", "status").stdout
+        self.assertIn("    bad]0;ownedPersonal name", out)
+        self.assertFalse([c for c in out if c != "\n" and not c.isprintable()])
 
 
 class Label(Base):

@@ -146,6 +146,30 @@ class Undo(SetupBase):
         self.do("uninstall", "--yes")
         self.assertEqual(self.text(VSCODE), theirs)
 
+    def test_uninstall_asks_before_deleting_the_account_list(self):
+        self.do("install", "--yes")
+        self.assertIn("Kept in ~/.use-profile", self.do("uninstall", stdin="y\n\n"))
+        self.assertEqual(list(self.config()["profiles"]), ["personal", "acme", "studio"])
+        logins = self.text("keychain.json")
+        self.assertIn("Deleted.", self.do("uninstall", stdin="y\n"))  # asked again on its own, since the rest is gone
+        self.assertFalse(os.path.exists(self.path(".use-profile")))
+        self.assertTrue(os.path.exists(self.path(".claude-acme/.claude.json")))
+        self.assertEqual(self.text("keychain.json"), logins)
+
+    def test_saying_no_to_uninstall_never_asks_about_the_list(self):
+        self.do("install", "--yes")
+        before = self.snapshot()
+        self.assertNotIn("Also delete", self.do("uninstall", stdin="n\ny\n", code=1))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_uninstall_all_leaves_nothing_and_yes_alone_says_what_stays(self):
+        self.do("install", "--yes")
+        self.text(".use-profile/mine.txt", "not ours")
+        self.assertIn("add --all", self.do("uninstall", "--yes", "--dry-run"))
+        self.do("uninstall", "--yes", "--all")
+        self.assertEqual(os.listdir(self.path(".use-profile")), ["mine.txt"])  # a file we didn't make
+        self.assertEqual((self.text(VSCODE), self.text(".zshrc")), (SETTINGS, ZSHRC))
+
     def test_settings_that_cannot_be_read_stop_the_install(self):
         self.text(VSCODE, '{ "a": ')
         before = self.snapshot()

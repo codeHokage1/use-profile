@@ -9,11 +9,18 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
 
 const pinVar = "CLAUDE_PROFILE_PIN"
+
+// These names end up in file paths and in lines a terminal runs.
+var (
+	safeName     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	safeVariable = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+)
 
 var (
 	home        = realpath(userHome())
@@ -187,6 +194,11 @@ func loadConfig() *config {
 	if err := json.Unmarshal(data, cfg); err != nil {
 		fail(1, "use-profile: %s is not valid: %v", configPath, err)
 	}
+	for _, name := range append(slices.Clone(cfg.Profiles.keys), cfg.Tools.keys...) {
+		if !safeName.MatchString(name) {
+			fail(1, "use-profile: %q in %s can only have letters, digits, dots, dashes and underscores", name, configPath)
+		}
+	}
 	for _, name := range cfg.Profiles.keys {
 		p := cfg.Profiles.values[name]
 		if p == nil || p.Label == "" || p.ConfigDir == "" {
@@ -197,6 +209,8 @@ func loadConfig() *config {
 	for _, name := range cfg.Tools.keys {
 		if t := cfg.Tools.values[name]; t == nil || len(t.Env) == 0 || (t.Kind != "folder" && t.Kind != "key") {
 			fail(1, "use-profile: tool %s in %s needs an env and a kind (folder or key)", name, configPath)
+		} else if bad := slices.IndexFunc(append(slices.Clone(t.Env), t.Overrides...), func(v string) bool { return !safeVariable.MatchString(v) }); bad >= 0 || t.Command != "" && !safeName.MatchString(t.Command) {
+			fail(1, "use-profile: tool %s in %s has a command or variable name with characters that don't belong there", name, configPath)
 		}
 	}
 	for i := range cfg.Folders {
@@ -277,6 +291,9 @@ func writeJSON(path string, v any) {
 
 // writeFile swaps the file in whole, so another tab never reads half of it.
 func writeFile(path string, data []byte, mode os.FileMode) error {
+	if err := os.MkdirAll(settings, 0o700); err != nil { // private: it holds copies of .zshrc
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}

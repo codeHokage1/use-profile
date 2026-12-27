@@ -78,6 +78,7 @@ type setupFlags struct {
 	labels                              map[string]string
 	skip                                map[string]bool
 	separate, delete                    bool     // add, remove
+	all                                 bool     // uninstall
 	checking                            bool     // doctor: say what is wrong instead of stopping
 	color, from                         string   // add
 	words                               []string // what is not an option
@@ -85,9 +86,10 @@ type setupFlags struct {
 
 // options lists what each command takes besides --yes, --dry-run and --json.
 var options = map[string]string{
-	"install": "--label <name>=<label>, --skip <name>, --replace-wrapper",
-	"add":     "--color <color>, --separate, --from <folder>",
-	"remove":  "--delete",
+	"install":   "--label <name>=<label>, --skip <name>, --replace-wrapper",
+	"add":       "--color <color>, --separate, --from <folder>",
+	"remove":    "--delete",
+	"uninstall": "--all",
 }
 
 func readSetupFlags(command string, args []string) setupFlags {
@@ -118,6 +120,8 @@ func readSetupFlags(command string, args []string) setupFlags {
 			f.replaceWrapper = true
 		case a == "--separate":
 			f.separate = true
+		case a == "--all":
+			f.all = true
 		case a == "--delete":
 			f.delete = true
 		case a == "--color":
@@ -141,6 +145,9 @@ func readSetupFlags(command string, args []string) setupFlags {
 }
 
 func onlyMac() {
+	if holdsHome(settings) {
+		fail(1, "USE_PROFILE_HOME can't be your home folder or one above it.")
+	}
 	if runtime.GOOS != "darwin" {
 		fail(1, "use-profile can only set up a Mac for now.")
 	}
@@ -371,6 +378,9 @@ func (s *setup) copyProgram() {
 		}
 		return nil
 	})
+	if info, err := os.Stat(settings); err == nil && info.Mode().Perm()&0o077 != 0 {
+		s.will("Make "+tilde(settings)+" readable by you only", func() error { return os.Chmod(settings, 0o700) })
+	}
 	if len(stale) > 0 {
 		s.will("Put the program, the Claude plugin and the terminal part in "+tilde(settings), func() error {
 			for _, f := range stale {
@@ -593,14 +603,43 @@ func cmdUninstall(args []string) {
 			folders = append(folders, a.Folder)
 		}
 		s.Notes = append(s.Notes, "Your accounts and their logins stay where they are: "+strings.Join(folders, ", ")+".")
-		s.Notes = append(s.Notes, "Your account list and the backups stay in "+tilde(settings)+". Delete that folder if you don't want them.")
+	}
+	hasList := slices.ContainsFunc(ownLists, func(p string) bool { _, err := os.Lstat(p); return err == nil })
+	if hasList && f.all {
+		s.will("Delete your account list, folder rules and backups in "+tilde(settings), deleteLists)
+	} else if hasList && (f.yes || f.dryRun) {
+		s.Notes = append(s.Notes, "Your account list, folder rules and backups stay in "+tilde(settings)+". To delete them too, add --all.")
 	}
 	s.Next = []string{
 		"In VS Code, press Cmd+Shift+P and run \"Developer: Reload Window\".",
 		"Close the terminals that are open now.",
 	}
 	s.finish(f, "Uninstall?")
+	if hasList && !f.all && !f.yes && !f.dryRun {
+		answer := strings.ToLower(ask("\nAlso delete your account list, folder rules and backups? Your Claude accounts and logins stay. [y/N] "))
+		if answer == "y" || answer == "yes" {
+			if err := deleteLists(); err != nil {
+				fail(1, "use-profile: %v", err)
+			}
+			fmt.Println("Deleted.")
+		} else {
+			fmt.Println("Kept in " + tilde(settings) + ", for when you install again.")
+		}
+	}
 	s.report(f, "Uninstalled. Next:", "use-profile isn't set up here. Nothing to remove.")
+}
+
+// ownLists is what uninstall keeps unless asked: everything else in ~/.use-profile comes back with the next install.
+var ownLists = []string{configPath, choicesPath, filepath.Join(settings, "backups")}
+
+func deleteLists() error {
+	for _, p := range ownLists {
+		if err := os.RemoveAll(p); err != nil {
+			return err
+		}
+	}
+	os.Remove(settings) // only goes when nothing else is in it
+	return nil
 }
 
 func withoutZshLine(zshrc, added string) string {

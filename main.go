@@ -22,7 +22,7 @@ Set up
   use-profile install               set everything up (shows the changes and asks first)
   use-profile doctor                check every part and say how to fix what is wrong
   use-profile update                get the newest version
-  use-profile uninstall             undo it; your accounts and logins stay
+  use-profile uninstall [--all]     undo it; your accounts and logins stay (--all: don't keep the account list)
   use-profile guide                 instructions for an AI that sets this up for you
 
 Accounts
@@ -221,8 +221,23 @@ func cmdEnv(cfg *config, args []string) {
 	lines = append(lines,
 		envChange{name: "PATH", value: withShims(os.Getenv("PATH"))},
 		envChange{name: "CLAUDE_PROFILE_LABEL", value: p.Label})
+	stashed := cfg.stashedKeys()
 	for _, c := range lines {
+		// zsh keeps the computer's own keys in a variable that isn't exported, so programs under another account can't see them.
+		was := "_use_profile_was_" + c.name
+		if !powershell && c.computers {
+			otherwise := "unset " + c.name
+			if c.keep {
+				otherwise = ":"
+			}
+			fmt.Printf("if (( ${+%[1]s} )); then export %[2]s=\"$%[1]s\"; unset %[1]s; else %[3]s; fi\n", was, c.name, otherwise)
+			continue
+		}
+		if !powershell && stashed[c.name] {
+			fmt.Printf("typeset -g %[1]s=\"${%[1]s-$%[2]s}\"; typeset -g +x %[1]s\n", was, c.name)
+		}
 		switch {
+		case c.keep:
 		case powershell && c.unset:
 			fmt.Printf("Remove-Item Env:%s -ErrorAction SilentlyContinue\n", c.name)
 		case powershell:

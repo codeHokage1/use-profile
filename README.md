@@ -24,7 +24,7 @@ use-profile install
 No Homebrew? This downloads the newest version and starts the same setup. Run it again to update.
 
 ```
-curl -fsSL https://github.com/codeHokage1/use-profile/releases/latest/download/use-profile-mac-$(uname -m).tar.gz | tar -xz -C /tmp use-profile && /tmp/use-profile install
+d=$(mktemp -d) && curl -fsSL https://github.com/codeHokage1/use-profile/releases/latest/download/use-profile-mac-$(uname -m).tar.gz | tar -xz -C "$d" && "$d/use-profile" install
 ```
 
 ### Let your AI set it up
@@ -70,7 +70,7 @@ brew uninstall use-profile
 ```
 
 Skip the second line if you didn't use Homebrew.
-This puts your VS Code settings and `.zshrc` back. Your accounts, logins and history stay.
+This puts your VS Code settings and `.zshrc` back. Your accounts, logins and history stay. It asks whether to also delete your account list, folder rules and backups; keep them if you might install again.
 
 ## Good to know
 
@@ -78,6 +78,11 @@ This puts your VS Code settings and `.zshrc` back. Your accounts, logins and his
 - If two accounts are in the same Claude folder, only the one signed in last is there. Add the other with `use-profile add` and sign in once.
 - `use-profile login` on your main account changes the login your whole computer uses, just like the tool's own login command.
 - `use-profile login` knows GitHub, Railway, Render, Cloudflare and Google Cloud so far. You can add another tool by hand under `tools` in `~/.use-profile/config.json`: [see an example](examples/config.json).
+- Two Claude Console (pay-per-use) sign-ins only stay apart if you pick "Create an API key" when signing in. Claude Code keeps the other kind [outside the account's folder](https://code.claude.com/docs/en/authentication).
+- use-profile prevents mix-ups. It isn't a wall between accounts: any program you run can read what your Mac user can read.
+- An account set to have its own GitHub login can't use `gh` until you run `use-profile login github` on it, so it never borrows another account's.
+- `git push` is separate. It uses your computer's own SSH key or Git login on every account, unless you told Git to use `gh` for logins (`gh auth setup-git`). The name and email on your commits don't change either.
+- If you set `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN` yourself, use-profile leaves it alone, and Claude may use it on every account. `use-profile doctor` warns you.
 - Terminals need zsh, which is what Macs use. With another shell, only VS Code is set up.
 
 ## Build and test
