@@ -32,7 +32,7 @@ Profiles
   use-profile rename <profile> <new name>
   use-profile color <profile> green|blue|purple|cyan
   use-profile folder [<folder>|all] <profile>|none
-                                    the default profile for a folder's new tabs and terminals; all: every other folder
+                                    the default profile for a folder; all: for every folder without its own
 
 Every day
   use-profile list                  your profiles, their accounts and folders

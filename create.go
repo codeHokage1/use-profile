@@ -170,7 +170,7 @@ func typedPath(typed string) string {
 
 func askDefault(accounts []found) string {
 	for {
-		typed := ask(fmt.Sprintf("Which profile should all other folders use? Press Enter for %s, or type a name: ", accounts[0].Label))
+		typed := ask(fmt.Sprintf("Which should be the default profile? Press Enter for %s, or type a name: ", accounts[0].Label))
 		if typed == "" {
 			return accounts[0].Name
 		}
@@ -315,7 +315,7 @@ func (cfg *config) setDefault(f setupFlags, typed string) {
 	}
 	label := cfg.profile(name).Label
 	if f.dryRun {
-		fmt.Printf("Would make new tabs and terminals in all other folders use %s. Nothing changed.\n", label)
+		fmt.Printf("Would make %s the default profile. Nothing changed.\n", label)
 		return
 	}
 	if err := editConfig(func(c *rawConfig) { c.all.set("defaultProfile", json.RawMessage(raw(name))) }); err != nil {
@@ -325,5 +325,5 @@ func (cfg *config) setDefault(f setupFlags, typed string) {
 		printJSON(map[string]string{"folder": "all", "rule": name, "profile": name})
 		return
 	}
-	fmt.Printf("New tabs and terminals in all other folders use %s.\n", cfg.profile(name).painted())
+	fmt.Printf("%s is the default profile now. Folders with their own default keep it.\n", cfg.profile(name).painted())
 }

@@ -255,7 +255,7 @@ func cmdRemove(cfg *config, args []string) {
 	}
 	text := "Remove the profile " + p.Label
 	if next != cfg.DefaultProfile {
-		text += ". " + cfg.profile(next).Label + " becomes the default for all other folders"
+		text += ". " + cfg.profile(next).Label + " becomes the default profile"
 	}
 	s.will(text, func() error {
 		choices := readChoices()

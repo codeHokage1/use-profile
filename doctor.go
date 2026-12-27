@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	version = "0.1.3"
+	version = "0.1.4"
 	formula = "codeHokage1/tap/use-profile"
 	website = "https://github.com/codeHokage1/use-profile"
 

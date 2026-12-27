@@ -15,7 +15,7 @@ from test_use_profile import PROGRAM
 
 NAME = "Create another profile?"
 FOLDER = "by default in a folder?"
-OTHERS = "Which profile should all other folders use?"
+OTHERS = "Which should be the default profile?"
 GO = "Make these changes? [y/N]"
 SIGN_IN = "Sign in to"
 COLOR = re.compile("\x1b\\[[0-9]*m")
@@ -236,7 +236,7 @@ class EveryOtherFolder(Person):
 
     def test_folder_all_sets_the_default_and_none_goes_back(self):
         self.do("folder", self.path("code/Clients"), "personal")
-        self.assertIn("all other folders", self.do("folder", "all", "ACME"))
+        self.assertIn("Acme is the default profile now", self.do("folder", "all", "ACME"))
         self.assertEqual([self.starts_on("Side"), self.starts_on("Clients")], ["acme", "personal"])
         self.assertIn("all other folders\tacme", self.do("folder"))
         self.assertIn("Nothing changed", self.do("folder", "all", "personal", "--dry-run"))
@@ -254,7 +254,7 @@ class EveryOtherFolder(Person):
     def test_removing_the_default_hands_it_to_the_main_profile(self):
         self.do("add", "Beta")
         self.do("folder", "all", "beta")
-        self.assertIn("Personal becomes the default for all other folders", self.do("remove", "beta"))
+        self.assertIn("Personal becomes the default profile", self.do("remove", "beta"))
         self.assertEqual(self.starts_on("Side"), "personal")
 
 

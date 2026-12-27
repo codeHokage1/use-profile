@@ -191,7 +191,7 @@ class Listing(Installed):
         self.do("folder", "~/code/Side", "acme")
         self.do("rename", "studio", "Big Studio")
         lines = [line.split() for line in self.do("list").splitlines()]
-        self.assertEqual(lines, [["Personal", "me@personal", "signed", "in", "all", "other", "folders"],
+        self.assertEqual(lines, [["Personal", "me@personal", "signed", "in", "default", "profile"],
                                  ["Acme", "me@acme.test", "signed", "in", "~/code/Clients,", "~/code/Side"],
                                  ["Big", "Studio", "(big-studio)", "-", "not", "signed", "in"]])
         rows = json.loads(self.do("list", "--json"))

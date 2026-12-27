@@ -276,7 +276,7 @@ func cmdInstall(args []string) {
 			s.Changes = append(s.Changes, "Use "+labelOf(accounts, r.Profile)+" by default in "+r.Path)
 		}
 		if len(accounts) > 1 {
-			s.Changes = append(s.Changes, "Use "+labelOf(accounts, others)+" in all other folders")
+			s.Changes = append(s.Changes, "Make "+labelOf(accounts, others)+" the default profile")
 		}
 	} else {
 		if len(f.labels)+len(f.skip) > 0 {

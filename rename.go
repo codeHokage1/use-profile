@@ -193,7 +193,7 @@ func cmdList(cfg *config, args []string) {
 		}
 		folders := r.Folders
 		if r.AllOtherFolders {
-			folders = append(folders, "all other folders")
+			folders = append(folders, "default profile")
 		}
 		line := fmt.Sprintf("%s  %-*s  %s  %s", paint(r.Color, fmt.Sprintf("%-*s", wide[0], shown(r))), wide[1], or(printable(r.Email), "-"), state, strings.Join(folders, ", "))
 		fmt.Println(strings.TrimRight(line, " "))

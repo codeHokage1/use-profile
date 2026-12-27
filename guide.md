@@ -60,7 +60,7 @@ Colors: green, blue, purple, cyan. A new profile shares history, skills and sett
 ```
 use-profile folder ~/code/acme acme
 ```
-Ask which folders belong to which profile. Every other folder uses the main profile. To change that, run `use-profile folder all <profile>` (`folder all none` goes back to the main one). `use-profile list` shows every profile with its account and folders, and `use-profile status all` shows their connectors and tool logins.
+Ask which folders belong to which profile. Every other folder uses the default profile, which is the main one at first. To change it, run `use-profile folder all <profile>` (`folder all none` goes back to the main one). `use-profile list` shows every profile with its account and folders, and `use-profile status all` shows their connectors and tool logins.
 
 ## 6. The person does this
 1. In VS Code: Cmd+Shift+P, then "Developer: Reload Window". This also restarts Claude tabs, so if you are running in one, tell them to come back to this conversation afterwards.
@@ -84,7 +84,7 @@ A profile holds one Claude account and, if the person wants, its own tool logins
 | Set the default profile for a folder | `use-profile folder ~/code/acme work` | `/use-profile folder work` (the folder you're in) |
 | Create a profile for a Claude account | `use-profile add work` | `/use-profile add work` |
 | Sign in to Claude on this terminal's profile | `use-profile login claude` | open a new tab and sign in there |
-| Set the default profile for all other folders | `use-profile folder all work` | `/use-profile folder all work` |
+| Set the default profile | `use-profile folder all work` | `/use-profile folder all work` |
 | Rename a profile (close its Claude tabs and terminals first) | `use-profile rename work "Acme"` | `/use-profile rename work "Acme"` |
 | Change the color of a profile's name in Claude (VS Code tab or terminal) | `use-profile color work cyan` | `/use-profile color work cyan` |
 | See connectors and tool logins | `use-profile status` | `/use-profile-status` |
