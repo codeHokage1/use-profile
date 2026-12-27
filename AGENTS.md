@@ -1,0 +1,78 @@
+# Setting up use-profile for someone
+
+You are an AI helping a person set up use-profile on their Mac. It lets them use different Claude accounts, connectors and tool logins side by side, in any VS Code tab or terminal. Run the commands yourself, except where this says the person does it.
+
+`use-profile guide` prints this text for the version that is installed.
+
+## Rules
+- Never ask for a password, token or API key, and never let one be typed in the chat. The person types those in their own terminal, where the input is hidden.
+- Signing in to Claude, reloading VS Code and opening a new terminal are always done by the person. Say exactly what to do, then wait.
+- Show what will change before you change it: `--dry-run` shows, `--yes` does.
+- Never use `remove --delete` or `install --replace-wrapper` unless the person clearly asked for that.
+- Every error says which command to run next. Follow it. If you are stuck, run `use-profile doctor`.
+
+## 1. Get the program
+Check with `use-profile version`. If it is missing:
+
+```
+brew install codeHokage1/tap/use-profile
+```
+
+## 2. See which accounts are already here
+```
+use-profile find --json
+```
+Each account has a `name`, `label`, `email`, `org`, `folder` and `signedIn`. Tell the person which ones you found, by email. Ask:
+1. Which should use-profile use?
+2. What should each be called? (Work, Personal, a client's name.)
+3. Is there an account that isn't in the list?
+
+An account they signed out of to sign in to another one in the same folder can't be found. Add it in step 4.
+
+## 3. Set it up
+```
+use-profile install --dry-run --label work="Acme" --skip old
+use-profile install --yes --label work="Acme" --skip old
+```
+`--label <name>=<label>` renames, `--skip <name>` leaves one out. Use the `name` from step 2. Leave both options out to take everything as it is.
+
+If it says VS Code already starts Claude through another program, stop and ask the person whether to replace that program.
+
+## 4. Add accounts that weren't found
+```
+use-profile add "Side Project" --color purple
+```
+Colors: green, blue, purple, cyan. A new account shares history, skills and settings with the main account; its login and connectors are always its own. Add `--separate` if the person wants nothing shared.
+
+## 5. Choose which folders use which account
+```
+use-profile folder ~/code/acme acme
+```
+Every other folder uses the main account. Ask which folders belong to which account.
+
+## 6. The person does this
+1. In VS Code: Cmd+Shift+P, then "Developer: Reload Window". This also restarts Claude tabs, so if you are running in one, tell them to come back to this conversation afterwards.
+2. Open a new Claude tab. The account's name shows above the message box.
+3. For each account that isn't signed in: type `/use-profile <name>`, open a new tab, and sign in there with that account's email.
+
+## 7. Check
+```
+use-profile doctor
+```
+Exit code 0 means everything is fine. Otherwise each problem comes with its fix.
+
+## Afterwards
+| To | In a terminal | In a Claude tab |
+|---|---|---|
+| Switch account | `use-profile work` (this terminal only) | `/use-profile work` (new tabs in this folder) |
+| Follow the folder again | `use-profile default` | `/use-profile default` |
+| Set a folder's account | `use-profile folder ~/code/acme work` | `/use-profile folder work` |
+| Add an account | `use-profile add work` | `/use-profile add work` |
+| Change a color | `use-profile color work cyan` | `/use-profile color work cyan` |
+| See connectors and tool logins | `use-profile status` | `/use-profile-status` |
+| Give an account its own login for a command-line tool (e.g. GitHub, Railway) | `use-profile login github` | not here: keys never go through the chat |
+| Update | `use-profile update` | |
+| Remove an account | `use-profile remove work` | |
+| Uninstall | `use-profile uninstall`, then `brew uninstall use-profile` | |
+
+A tab keeps the account it was opened with. Switching only changes new tabs.

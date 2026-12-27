@@ -1,0 +1,23 @@
+{
+  "defaultProfile": "personal",
+  "profiles": {
+    "personal": { "label": "Personal", "configDir": "~/.claude", "color": "green" },
+    "work": { "label": "Work", "configDir": "~/.claude-work", "color": "blue" }
+  },
+  "folders": [
+    { "path": "~/code/acme", "profile": "work" }
+  ],
+  "tools": {
+    "vercel": {
+      "kind": "key",
+      "env": ["VERCEL_TOKEN"],
+      "command": "vercel",
+      "accounts": ["work"],
+      "login": ["vercel", "login"],
+      "check": ["vercel", "whoami"]
+    }
+  },
+  "sharedMcpServers": {
+    "browser": { "command": "npx", "args": ["@browsermcp/mcp@latest"] }
+  }
+}
