@@ -41,7 +41,7 @@ Every day
   use-profile logout <tool>         go back to the login this computer already has
 
 Set up and profile commands also take --dry-run (only show), --yes (don't ask) and --json.
-In a Claude tab: /use-profile, /use-profile-status, /use-profile-status-all`
+In a Claude tab in VS Code: /use-profile, /use-profile-status, /use-profile-status-all`
 
 // commands need the saved settings. Some are only for the plugin and the terminal part.
 var commands map[string]func(*config, []string)

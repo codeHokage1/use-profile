@@ -50,7 +50,7 @@ Paste this into Claude Code, or any AI that can run commands on your Mac:
 
 A profile holds one Claude account and, if you want, its own tool logins (e.g. GitHub, Railway). You give it a name, like `work`, and sign in to it once.
 
-| To | In a terminal | In a Claude tab |
+| To | In a terminal | In a Claude tab in VS Code |
 |---|---|---|
 | Create a profile for a Claude account | `use-profile add work` | `/use-profile add work` |
 | Switch to another profile | `use-profile work` (this terminal only) | `/use-profile` (new tabs in this folder) |
@@ -63,6 +63,13 @@ A profile holds one Claude account and, if you want, its own tool logins (e.g. G
 | Remove a profile (your Claude account stays) | `use-profile remove work` | |
 
 After you create a profile, switch to it, open a new tab and sign in there once.
+
+## Tool logins
+
+- `use-profile login` knows GitHub, Railway, Render, Cloudflare and Google Cloud so far. You can add another tool by hand under `tools` in `~/.use-profile/config.json`: [see an example](examples/config.json).
+- On your main profile, it changes the login your whole computer uses, just like the tool's own login command.
+- A profile set to have its own GitHub login can't use `gh` until you run `use-profile login github` on it, so it never borrows another profile's.
+- **`git push` is separate.** It uses your computer's own SSH key or Git login on every profile, unless you told Git to use `gh` for logins (`gh auth setup-git`). The name and email on your commits don't change either.
 
 ## What it changes on your Mac
 
@@ -84,13 +91,6 @@ brew uninstall use-profile
 
 Skip the second line if you didn't use Homebrew.
 This puts your VS Code settings and `.zshrc` back. Your accounts, logins and history stay. It asks whether to also delete your profile list, folder rules and backups; keep them if you might install again.
-
-## Tool logins
-
-- `use-profile login` knows GitHub, Railway, Render, Cloudflare and Google Cloud so far. You can add another tool by hand under `tools` in `~/.use-profile/config.json`: [see an example](examples/config.json).
-- On your main profile, it changes the login your whole computer uses, just like the tool's own login command.
-- A profile set to have its own GitHub login can't use `gh` until you run `use-profile login github` on it, so it never borrows another profile's.
-- **`git push` is separate.** It uses your computer's own SSH key or Git login on every profile, unless you told Git to use `gh` for logins (`gh auth setup-git`). The name and email on your commits don't change either.
 
 ## Limits
 

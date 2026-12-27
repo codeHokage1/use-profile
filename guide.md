@@ -72,7 +72,7 @@ Exit code 0 means everything is fine. Otherwise each problem comes with its fix.
 ## Afterwards
 A profile holds one Claude account and, if the person wants, its own tool logins.
 
-| To | In a terminal | In a Claude tab |
+| To | In a terminal | In a Claude tab in VS Code |
 |---|---|---|
 | Switch to another profile | `use-profile work` (this terminal only) | `/use-profile work` (new tabs in this folder) |
 | Follow the folder again | `use-profile default` | `/use-profile default` |
