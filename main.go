@@ -14,7 +14,7 @@ import (
 
 const usage = `use-profile: use different Claude accounts, connectors and tool logins side by side, in any VS Code tab or terminal.
 
-Work in one tab, personal in the next, and switch any time. Each account keeps its own Claude login
+Work in one tab, personal in the next, and switch any time. Each profile keeps its own Claude login
 and connectors, and can have its own login for command-line tools (e.g. GitHub, Railway).
 
 Set up
@@ -22,25 +22,25 @@ Set up
   use-profile install               set everything up (shows the changes and asks first)
   use-profile doctor                check every part and say how to fix what is wrong
   use-profile update                get the newest version
-  use-profile uninstall [--all]     undo it; your accounts and logins stay (--all: don't keep the account list)
+  use-profile uninstall [--all]     undo it; your accounts and logins stay (--all: don't keep the profile list)
   use-profile guide                 instructions for an AI that sets this up for you
 
-Accounts
+Profiles
   use-profile add <name> [--color <color>] [--separate] [--from <folder>]
-                                    add an account; --separate gives it its own history and settings
-  use-profile remove <account>      take it off the list (--delete also deletes its folder and login)
-  use-profile color <account> green|blue|purple|cyan
-  use-profile folder [<folder>] <account>|none
-                                    the account new tabs and terminals start with in a folder
+                                    create a profile for a Claude account; --separate gives it its own history and settings
+  use-profile remove <profile>      remove it; its folder and login stay (--delete: delete them too)
+  use-profile color <profile> green|blue|purple|cyan
+  use-profile folder [<folder>] <profile>|none
+                                    the default profile for a folder's new tabs and terminals
 
 Every day
-  use-profile                       the account this terminal uses
-  use-profile <account>|default     change this terminal, or let it follow the folder again
+  use-profile                       the profile this terminal uses
+  use-profile <profile>|default     change this terminal, or let it follow the folder again
   use-profile status [all]          connectors and tool logins
-  use-profile login <tool>          give this account its own login for a command-line tool
+  use-profile login <tool>          give this profile its own login for a command-line tool
   use-profile logout <tool>         go back to the login this computer already has
 
-Set up and account commands also take --dry-run (only show), --yes (don't ask) and --json.
+Set up and profile commands also take --dry-run (only show), --yes (don't ask) and --json.
 In a Claude tab: /use-profile, /use-profile-status, /use-profile-status-all`
 
 // commands need the saved settings. Some are only for the plugin and the terminal part.
@@ -203,9 +203,8 @@ func cmdProfiles(cfg *config, args []string) {
 	}
 }
 
-// cmdEnv prints lines for the terminal to run (zsh, or PowerShell): follow the folder, or pin this terminal to a profile.
+// cmdEnv prints lines for zsh to run: follow the folder, or pin this terminal to a profile.
 func cmdEnv(cfg *config, args []string) {
-	powershell, args := takeFlag("--powershell", args)
 	switch want := wantedProfile(cfg, args); want {
 	case "":
 	case "default":
@@ -225,7 +224,7 @@ func cmdEnv(cfg *config, args []string) {
 	for _, c := range lines {
 		// zsh keeps the computer's own keys in a variable that isn't exported, so programs under another account can't see them.
 		was := "_use_profile_was_" + c.name
-		if !powershell && c.computers {
+		if c.computers {
 			otherwise := "unset " + c.name
 			if c.keep {
 				otherwise = ":"
@@ -233,15 +232,11 @@ func cmdEnv(cfg *config, args []string) {
 			fmt.Printf("if (( ${+%[1]s} )); then export %[2]s=\"$%[1]s\"; unset %[1]s; else %[3]s; fi\n", was, c.name, otherwise)
 			continue
 		}
-		if !powershell && stashed[c.name] {
+		if stashed[c.name] {
 			fmt.Printf("typeset -g %[1]s=\"${%[1]s-$%[2]s}\"; typeset -g +x %[1]s\n", was, c.name)
 		}
 		switch {
 		case c.keep:
-		case powershell && c.unset:
-			fmt.Printf("Remove-Item Env:%s -ErrorAction SilentlyContinue\n", c.name)
-		case powershell:
-			fmt.Printf("$env:%s = %s\n", c.name, psQuote(c.value))
 		case c.unset:
 			fmt.Printf("unset %s\n", c.name)
 		default:
@@ -257,9 +252,4 @@ func themeColor(color string) string { return or(themeColors[color], "text") }
 
 func shQuote(v string) string {
 	return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'"
-}
-
-// psQuote doubles curly quotes too: PowerShell ends a string on any of them.
-func psQuote(v string) string {
-	return "'" + strings.NewReplacer("'", "''", "\u2018", "\u2018\u2018", "\u2019", "\u2019\u2019", "\u201a", "\u201a\u201a", "\u201b", "\u201b\u201b").Replace(v) + "'"
 }

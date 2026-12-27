@@ -245,17 +245,17 @@ func cmdInstall(args []string) {
 			names = append(names, a.Label+" → use-profile "+a.Name)
 		}
 		accounts := s.Accounts
-		s.will("Save your accounts ("+strings.Join(names, ", ")+") in "+tilde(configPath), func() error { return newConfig(accounts) })
+		s.will("Save your profiles ("+strings.Join(names, ", ")+") in "+tilde(configPath), func() error { return newConfig(accounts) })
 	} else {
 		if len(f.labels)+len(f.skip) > 0 {
-			fail(1, "Your accounts are already set up, so --label and --skip do nothing now. Edit them in %s.", tilde(configPath))
+			fail(1, "Your profiles are already set up, so --label and --skip do nothing now. Edit them in %s.", tilde(configPath))
 		}
 		for _, name := range cfg.Profiles.keys {
 			dirs = append(dirs, cfg.profile(name).ConfigDir)
 		}
 		for _, a := range s.Accounts {
 			if !a.Added {
-				s.Notes = append(s.Notes, fmt.Sprintf("%s (%s) is not one of your accounts in use-profile.", a.Folder, or(a.Email, "never signed in")))
+				s.Notes = append(s.Notes, fmt.Sprintf("%s (%s) has no profile in use-profile.", a.Folder, or(a.Email, "never signed in")))
 			}
 		}
 	}
@@ -271,9 +271,9 @@ func cmdInstall(args []string) {
 	}
 
 	s.Next = []string{
-		"In VS Code, press Cmd+Shift+P and run \"Developer: Reload Window\". The account shows above the message box in every Claude tab.",
-		"Open a new terminal. Type use-profile there to see which account it uses.",
-		"To change account: type /use-profile in a Claude tab, or use-profile <name> in a terminal.",
+		"In VS Code, press Cmd+Shift+P and run \"Developer: Reload Window\". The profile shows above the message box in every Claude tab.",
+		"Open a new terminal. Type use-profile there to see which profile it uses.",
+		"To switch profile: type /use-profile in a Claude tab, or use-profile <name> in a terminal.",
 	}
 	done := "Done. Next:"
 	if cfg != nil && !slices.ContainsFunc(s.Changes, func(c string) bool { return strings.HasPrefix(c, "Tell VS Code") }) {
@@ -432,7 +432,7 @@ func (s *setup) addZsh(rec *record, backup string) {
 		fail(1, "use-profile: %v", err)
 	}
 	if missing && !strings.HasSuffix(os.Getenv("SHELL"), "zsh") {
-		s.Notes = append(s.Notes, "Your terminal doesn't use zsh, so accounts work in VS Code only for now.")
+		s.Notes = append(s.Notes, "Your terminal doesn't use zsh, so profiles work in VS Code only for now.")
 		return
 	}
 	if hasZshLine(string(data)) {
@@ -606,9 +606,9 @@ func cmdUninstall(args []string) {
 	}
 	hasList := slices.ContainsFunc(ownLists, func(p string) bool { _, err := os.Lstat(p); return err == nil })
 	if hasList && f.all {
-		s.will("Delete your account list, folder rules and backups in "+tilde(settings), deleteLists)
+		s.will("Delete your profile list, folder rules and backups in "+tilde(settings), deleteLists)
 	} else if hasList && (f.yes || f.dryRun) {
-		s.Notes = append(s.Notes, "Your account list, folder rules and backups stay in "+tilde(settings)+". To delete them too, add --all.")
+		s.Notes = append(s.Notes, "Your profile list, folder rules and backups stay in "+tilde(settings)+". To delete them too, add --all.")
 	}
 	s.Next = []string{
 		"In VS Code, press Cmd+Shift+P and run \"Developer: Reload Window\".",
@@ -616,7 +616,7 @@ func cmdUninstall(args []string) {
 	}
 	s.finish(f, "Uninstall?")
 	if hasList && !f.all && !f.yes && !f.dryRun {
-		answer := strings.ToLower(ask("\nAlso delete your account list, folder rules and backups? Your Claude accounts and logins stay. [y/N] "))
+		answer := strings.ToLower(ask("\nAlso delete your profile list, folder rules and backups? Your Claude accounts and logins stay. [y/N] "))
 		if answer == "y" || answer == "yes" {
 			if err := deleteLists(); err != nil {
 				fail(1, "use-profile: %v", err)

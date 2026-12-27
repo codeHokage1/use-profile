@@ -1,5 +1,5 @@
-"""Tests for the built program (dist/use-profile, or $TEST_PROGRAM). Each test runs it against a throwaway HOME and a fake
-`security` (Keychain), so nothing on the machine is read or changed.  Run: /usr/bin/python3 -m unittest -v"""
+"""Tests for the program that tests/run.sh builds ($TEST_PROGRAM). Each test runs it against a throwaway HOME and a fake
+`security` (Keychain), so nothing on the machine is read or changed.  Run: tests/run.sh"""
 import hashlib
 import json
 import os
@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 
-PROGRAM = os.path.abspath(os.environ.get("TEST_PROGRAM") or os.path.join(os.path.dirname(__file__), "..", "dist", "use-profile"))
+PROGRAM = os.path.abspath(os.environ.get("TEST_PROGRAM") or sys.exit("Run tests/run.sh, which builds the program to test."))
 if "main.security=security" not in subprocess.run(["go", "version", "-m", PROGRAM], capture_output=True, text=True).stdout:
     sys.exit(f"{PROGRAM} would use the real Keychain. Build it as tests/run.sh does.")
 

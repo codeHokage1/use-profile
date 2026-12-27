@@ -9,8 +9,7 @@ async function run($: any, args: string[], cwd?: string) {
 async function program($: any): Promise<string> {
   const own = await $.env.get('USE_PROFILE_BIN')
   if (own) return own
-  const windowsHome = await $.env.get('USERPROFILE')
-  return windowsHome ? `${windowsHome}\\.use-profile\\bin\\use-profile.exe` : `${await $.env.get('HOME')}/.use-profile/bin/use-profile`
+  return `${await $.env.get('HOME')}/.use-profile/bin/use-profile`
 }
 
 type Current = { profile: string; label: string; color: string; email: string; signedIn?: boolean }
@@ -58,11 +57,11 @@ export const register: Register = on => {
     $.ui.invalidate('ui.render')
     await $.command.register({
       name: 'use-profile',
-      description: 'Pick the account new tabs in this window get',
-      argumentHint: '[<account>|default|add|folder|color]',
+      description: 'Switch the profile for new tabs in this folder',
+      argumentHint: '[<profile>|default|add|folder|color]',
     })
-    await $.command.register({ name: 'use-profile-status', description: "This tab's account: connectors and tool logins" })
-    await $.command.register({ name: 'use-profile-status-all', description: 'Every account: connectors and tool logins' })
+    await $.command.register({ name: 'use-profile-status', description: "This tab's profile: connectors and tool logins" })
+    await $.command.register({ name: 'use-profile-status-all', description: 'Every profile: connectors and tool logins' })
     const started = await next(e)
     await refresh($)
     for (const ms of [1000, 3000, 8000]) $.clock.after(ms, () => void refresh($))
@@ -108,7 +107,7 @@ export const register: Register = on => {
       try {
         const picked = await $.ui.ask(`${thisTab} ${where} Switch new tabs to?`.trim(), {
           options: Object.keys(byLabel),
-          header: 'Account',
+          header: 'Profile',
         })
         choice = byLabel[picked] ?? picked.trim().toLowerCase()
       } catch {

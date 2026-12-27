@@ -190,13 +190,12 @@ test('band warns when the account is signed out, and clears after signing in', a
   expect(await bandText($, 'sam@acme.test')).toBe(true)
 })
 
-test('finds the program on Mac and Windows, and prefers the one that started this session', async ($, on) => {
+test('finds the installed program, and prefers the one that started this session', async ($, on) => {
   fakeScript(on, [], undefined, undefined, true)
   mock.clock(on) // holds the band's own checks still
   await start($, on)
   const cases: Array<[Record<string, string>, string]> = [
     [{ HOME: '/Users/me' }, '/Users/me/.use-profile/bin/use-profile'],
-    [{ USERPROFILE: 'C:\\Users\\me' }, 'C:\\Users\\me\\.use-profile\\bin\\use-profile.exe'],
     [{ HOME: '/Users/me', USE_PROFILE_BIN: '/opt/pm' }, '/opt/pm'],
   ]
   for (const [vars, want] of cases) {

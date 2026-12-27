@@ -75,7 +75,7 @@ func (cfg *config) accountName(typed string) string {
 		name = slug(typed)
 	}
 	if !cfg.Profiles.has(name) {
-		fail(1, "There is no account called %q. Yours are: %s.", typed, strings.Join(cfg.Profiles.keys, ", "))
+		fail(1, "There is no profile called %q. Yours are: %s.", typed, strings.Join(cfg.Profiles.keys, ", "))
 	}
 	return name
 }
@@ -109,7 +109,7 @@ func cmdAdd(cfg *config, args []string) {
 	}
 	name := slug(label)
 	if cfg.Profiles.has(name) {
-		fail(1, "You already have an account called %s.", name)
+		fail(1, "You already have a profile called %s.", name)
 	}
 	if reserved(name) {
 		fail(1, "%q is already a use-profile command. Pick another name.", name)
@@ -140,7 +140,7 @@ func cmdAdd(cfg *config, args []string) {
 	inside, _ := os.ReadDir(dir)
 	isNew := len(inside) == 0
 	if holdsHome(dir) || !isNew && !isAccountFolder(dir) {
-		fail(1, "%s holds other things, so it can't be an account's folder. Pick another name, or point --from at a Claude account folder.", tilde(dir))
+		fail(1, "%s holds other things, so it can't be a profile's folder. Pick another name, or point --from at a Claude account folder.", tilde(dir))
 	}
 
 	s := &setup{}
@@ -164,7 +164,7 @@ func cmdAdd(cfg *config, args []string) {
 	if len(rec.Links) != links {
 		s.changes = append(s.changes, change{"Remember what changes", func() error { writeJSON(recordPath, rec); return nil }})
 	}
-	s.will(fmt.Sprintf("Add %s to your accounts, in %s", label, color), func() error {
+	s.will(fmt.Sprintf("Create the profile %s, in %s", label, color), func() error {
 		return editConfig(func(c *rawConfig) {
 			o := ordered[string]{}
 			o.set("label", label)
@@ -188,7 +188,7 @@ func cmdAdd(cfg *config, args []string) {
 		s.Next = append(s.Next, fmt.Sprintf("Claude asks you to sign in there, once. Use the email of the %s account.", label))
 	}
 	s.finish(f, "")
-	s.report(f, fmt.Sprintf("Added %s. Next:", label), "")
+	s.report(f, fmt.Sprintf("Created the profile %s. Next:", label), "")
 }
 
 // share makes a new account folder whose history, skills and settings are links to the main account's.
@@ -218,12 +218,12 @@ func cmdRemove(cfg *config, args []string) {
 	onlyMac()
 	f := readSetupFlags("remove", args)
 	if len(f.words) == 0 {
-		fail(1, "Usage: use-profile remove <account> [--delete]   accounts: %s", strings.Join(cfg.Profiles.keys, ", "))
+		fail(1, "Usage: use-profile remove <profile> [--delete]   profiles: %s", strings.Join(cfg.Profiles.keys, ", "))
 	}
 	name := cfg.accountName(strings.Join(f.words, " "))
 	p := cfg.profile(name)
 	if len(cfg.Profiles.keys) == 1 {
-		fail(1, "%s is your only account. To remove use-profile itself, run: use-profile uninstall", p.Label)
+		fail(1, "%s is your only profile. To remove use-profile itself, run: use-profile uninstall", p.Label)
 	}
 	if n := openTabs(p); n > 0 {
 		fail(1, "%s is open in %s. Close them, then run this again.", p.Label, plural(n, "Claude tab or terminal", "Claude tabs or terminals"))
@@ -234,9 +234,9 @@ func cmdRemove(cfg *config, args []string) {
 	if next == name {
 		next = cfg.Profiles.keys[slices.IndexFunc(cfg.Profiles.keys, func(n string) bool { return n != name })]
 	}
-	text := "Take " + p.Label + " off your list of accounts"
+	text := "Remove the profile " + p.Label
 	if next != cfg.DefaultProfile {
-		text += ". " + cfg.profile(next).Label + " becomes your main account"
+		text += ". " + cfg.profile(next).Label + " becomes your main profile"
 	}
 	s.will(text, func() error {
 		choices := readChoices()
@@ -270,7 +270,7 @@ func cmdRemove(cfg *config, args []string) {
 		s.Notes = append(s.Notes, fmt.Sprintf("Its folder (%s) and login stay on this Mac. To bring it back: use-profile add %s --from %s", tilde(p.ConfigDir), jsonString(p.Label), shellPath(p.ConfigDir)))
 	} else {
 		if p.isDefaultDir() {
-			fail(1, "%s is Claude's own folder, so use-profile never deletes it. Leave out --delete to only take %s off the list.", tilde(p.ConfigDir), p.Label)
+			fail(1, "%s is Claude's own folder, so use-profile never deletes it. Leave out --delete to only remove the profile %s.", tilde(p.ConfigDir), p.Label)
 		}
 		if holdsHome(p.ConfigDir) || !isAccountFolder(p.ConfigDir) || !strings.HasPrefix(tilde(p.ConfigDir), "~/.claude") {
 			fail(1, "%s may hold more than a Claude account, so use-profile won't delete it. Leave out --delete, then delete what you don't need yourself.", tilde(p.ConfigDir))
@@ -374,7 +374,7 @@ func cmdFolder(cfg *config, args []string) {
 	switch len(f.words) {
 	case 0:
 		if len(cfg.Folders) == 0 {
-			fmt.Printf("No folder rules. Every folder uses %s, unless you switch.\nTo add one: use-profile folder ~/code/acme <account>\n", cfg.profile(cfg.DefaultProfile).Label)
+			fmt.Printf("No folder rules. Every folder uses %s, unless you switch.\nTo add one: use-profile folder ~/code/acme <profile>\n", cfg.profile(cfg.DefaultProfile).Label)
 		}
 		for _, r := range cfg.Folders {
 			fmt.Printf("%s\t%s\n", tilde(r.Path), r.Profile)
@@ -385,7 +385,7 @@ func cmdFolder(cfg *config, args []string) {
 	case 2:
 		path, account = expand(f.words[0]), f.words[1]
 	default:
-		fail(1, "Usage: use-profile folder [<folder>] <account>|none")
+		fail(1, "Usage: use-profile folder [<folder>] <profile>|none")
 	}
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		fail(1, "There is no folder %s.", path)
@@ -435,7 +435,7 @@ func cmdFolder(cfg *config, args []string) {
 func cmdColor(cfg *config, args []string) {
 	f := readSetupFlags("color", args)
 	if len(f.words) < 2 {
-		fail(1, "Usage: use-profile color <account> <color>   colors: %s", colorNames())
+		fail(1, "Usage: use-profile color <profile> <color>   colors: %s", colorNames())
 	}
 	last := len(f.words) - 1
 	name, color := cfg.accountName(strings.Join(f.words[:last], " ")), checkColor(f.words[last])

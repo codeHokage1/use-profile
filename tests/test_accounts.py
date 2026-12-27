@@ -39,7 +39,7 @@ class Installed(SetupBase):
 class Adding(Installed):
     def test_new_account_shares_everything_but_the_login(self):
         out = self.do("add", "Side", "Project")
-        self.assertIn("Added Side Project", out)
+        self.assertIn("Created the profile Side Project", out)
         self.assertIn("/use-profile side-project", out)
         self.assertEqual(self.config()["profiles"]["side-project"], {"label": "Side Project", "configDir": "~/.claude-side-project", "color": "cyan"})
         new = self.path(".claude-side-project")
@@ -415,7 +415,7 @@ class DoctorAndUpdate(Installed):
         for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"):
             self.assertEqual(self.wrapped_env("Side", env={key: "mine", "CLAUDE_PROFILE_PIN": "acme"})[key], "mine")
             out = self.do("doctor", env={key: "mine"}, code=1)
-            self.assertIn(f"{key} is set, so Claude may use that key instead of the account", out)
+            self.assertIn(f"{key} is set, so Claude may use that key instead of the profile's account", out)
             self.assertNotIn("mine", out)
 
     def test_doctor_before_install(self):

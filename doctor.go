@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	version = "0.1.1"
+	version = "0.1.2"
 	formula = "codeHokage1/tap/use-profile"
 	website = "https://github.com/codeHokage1/use-profile"
 
@@ -18,7 +18,7 @@ const (
 	download = "d=$(mktemp -d) && curl -fsSL " + website + "/releases/latest/download/use-profile-mac-$(uname -m).tar.gz | tar -xz -C \"$d\" && \"$d/use-profile\" install"
 )
 
-//go:embed AGENTS.md
+//go:embed guide.md
 var guide string
 
 func cmdGuide([]string) { fmt.Print(guide) }
@@ -78,7 +78,7 @@ func cmdDoctor(args []string) {
 	}
 	for _, v := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"} {
 		if os.Getenv(v) != "" {
-			bad("Remove it from your shell's startup file, or use it only where you need it", "%s is set, so Claude may use that key instead of the account", v)
+			bad("Remove it from your shell's startup file, or use it only where you need it", "%s is set, so Claude may use that key instead of the profile's account", v)
 		}
 	}
 
@@ -111,7 +111,7 @@ func cmdDoctor(args []string) {
 
 func (cfg *config) checkAccounts(ok func(string, ...any), bad func(string, string, ...any)) {
 	if !cfg.Profiles.has(cfg.DefaultProfile) {
-		bad("Set it to one of: "+strings.Join(cfg.Profiles.keys, ", "), "defaultProfile in %s is %q, which isn't an account", tilde(configPath), cfg.DefaultProfile)
+		bad("Set it to one of: "+strings.Join(cfg.Profiles.keys, ", "), "defaultProfile in %s is %q, which isn't a profile", tilde(configPath), cfg.DefaultProfile)
 	}
 	for _, name := range cfg.Profiles.keys {
 		p := cfg.profile(name)
@@ -126,7 +126,7 @@ func (cfg *config) checkAccounts(ok func(string, ...any), bad func(string, strin
 	}
 	for _, r := range cfg.Folders {
 		if !cfg.Profiles.has(r.Profile) {
-			bad("use-profile folder "+shellPath(r.Path)+" <account>", "%s is set to %s, which isn't an account", tilde(r.Path), r.Profile)
+			bad("use-profile folder "+shellPath(r.Path)+" <profile>", "%s is set to %s, which isn't a profile", tilde(r.Path), r.Profile)
 		} else if _, err := os.Stat(r.Path); err != nil {
 			bad(fmt.Sprintf("Delete its entry under \"folders\" in %s", tilde(configPath)), "%s has a rule, but the folder is gone", tilde(r.Path))
 		}

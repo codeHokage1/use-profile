@@ -198,7 +198,7 @@ func cmdLogin(cfg *config, args []string) {
 	joins := t.usesComputers(name) && t.MachineOwner != name && name != cfg.DefaultProfile
 	if joins {
 		t.Accounts = append(t.Accounts, name)
-		fmt.Printf("%s gets its own %s login. Your other accounts keep the one they use now.\n", label, toolName)
+		fmt.Printf("%s gets its own %s login. Your other profiles keep the one they use now.\n", label, toolName)
 	}
 	own := !t.usesComputers(name)
 
@@ -266,7 +266,7 @@ func cmdLogout(cfg *config, args []string) {
 		fail(1, "%s has no %s login of its own.", label, args[0])
 	}
 	if t.Accounts == nil {
-		fail(1, "%s was set up by hand for every account, so change it in %s.", toolName, tilde(configPath))
+		fail(1, "%s was set up by hand for every profile, so change it in %s.", toolName, tilde(configPath))
 	}
 	err := editConfig(func(c *rawConfig) {
 		c.setToolAccounts(toolName, slices.DeleteFunc(slices.Clone(t.Accounts), func(a string) bool { return a == name }))
@@ -500,9 +500,6 @@ func statusText(cfg *config, name string) string {
 	env := map[string]string{}
 	for _, pair := range os.Environ() {
 		k, v, _ := strings.Cut(pair, "=")
-		if strings.EqualFold(k, "PATH") {
-			k = "PATH" // Windows calls it Path
-		}
 		env[k] = v
 	}
 	for _, c := range cfg.profileEnv(name) {
@@ -526,7 +523,7 @@ func statusText(cfg *config, name string) string {
 	}
 	wait.Wait()
 	if len(lines) == 0 {
-		lines = []string{"    every account uses this computer's own logins → use-profile login <tool>"}
+		lines = []string{"    every profile uses this computer's own logins → use-profile login <tool>"}
 	}
 	return strings.Join(append(out, lines...), "\n")
 }

@@ -1,8 +1,9 @@
 #!/bin/sh
-# Builds the program (with a `security` the tests can replace) and runs every test, the slow groups side by side.  $CLAUDE names the claude program (default: from PATH).
+# Builds a copy of the program for testing only (its `security` can be replaced), runs every test, the slow groups side by side.  $CLAUDE names the claude program (default: from PATH).
 cd "$(dirname "$0")/.." || exit 1
-go vet . && GOOS=windows go vet . && go build -ldflags='-X main.security=security' -o dist/use-profile . || exit 1
-out=$(mktemp -d); pids=""
+out=$(mktemp -d); trap 'rm -rf "$out"' EXIT; pids=""
+export TEST_PROGRAM="$out/bin/use-profile"
+go vet . && go build -ldflags='-X main.security=security' -o "$TEST_PROGRAM" . || exit 1
 group() { name=$1; shift; ("$@" >"$out/$name" 2>&1; echo $? >"$out/$name.code") & pids="$pids $!"; }
 group go go test .
 group plugin "${CLAUDE:-claude}" plugin test plugin
@@ -17,5 +18,4 @@ for code in "$out"/*.code; do
   name=$(basename "$code" .code)
   if [ "$(cat "$code")" = 0 ]; then echo "ok      $name: $(grep -E '^Ran|^ok|pass' "$out/$name" | tail -1)"; else failed=1; echo "FAILED  $name"; cat "$out/$name"; fi
 done
-rm -r "$out"
 exit $failed

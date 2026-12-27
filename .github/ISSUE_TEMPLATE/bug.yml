@@ -1,0 +1,39 @@
+name: Something isn't working
+description: Tell me what happened
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please remove emails, client names and keys before you paste anything.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do just before?
+      placeholder: "1. In a terminal, I ran use-profile work\n2. ..."
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where?
+      options: [VS Code, Terminal, Both, Installing or updating]
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `use-profile doctor`
+      description: It shows your account emails. Remove them first.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Output of `use-profile version`
+    validations:
+      required: true

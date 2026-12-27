@@ -248,7 +248,7 @@ type claudeLogin struct {
 	McpOAuth map[string]any `json:"mcpOAuth"`
 }
 
-// credentialsFile is Claude's own login file: always used on Windows and Linux, a fallback on Mac.
+// credentialsFile is Claude's own login file: a fallback on Mac.
 func (p *profile) credentialsFile() (data []byte, known bool) {
 	data, err := os.ReadFile(filepath.Join(p.ConfigDir, ".credentials.json"))
 	return data, err == nil || errors.Is(err, fs.ErrNotExist)
@@ -349,7 +349,7 @@ func (cfg *config) resolve(path string, args []string) (name, why string) {
 	}
 	if pin := os.Getenv(pinVar); pin != "" {
 		if !cfg.Profiles.has(pin) {
-			fail(1, "This terminal is set to %s, which is no longer one of your accounts. Run: use-profile default", pin)
+			fail(1, "This terminal is set to %s, which is no longer one of your profiles. Run: use-profile default", pin)
 		}
 		return pin, "this terminal"
 	}
